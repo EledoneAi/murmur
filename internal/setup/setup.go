@@ -533,6 +533,11 @@ func hook(h harness.Harness, event string, stdin io.Reader, out io.Writer) {
 	defer func() { _ = recover() }()
 	// a tool call's input and output come whole: a file written at once, a command's output, megabytes of it
 	data, _ := io.ReadAll(io.LimitReader(stdin, 64<<20))
+	if guardDev() != nil {
+		// a build from source whose hook got no MURMUR_HOME would report to its developer's own murmur. Antigravity
+		// runs a test laptop's hooks from a project's .agents, whatever shell started it.
+		return
+	}
 	var cursor struct {
 		Version string `json:"cursor_version"`
 	}

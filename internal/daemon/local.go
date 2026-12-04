@@ -154,7 +154,11 @@ func (d *Daemon) serve(c net.Conn) {
 		b, _ := json.Marshal(term)
 		_ = enc.Encode(ipc.Reply{OK: true, Text: string(b)})
 	case "stop":
-		if req.Version != "" && req.Version != release.Version { // meant for a daemon that has gone since
+		// a stop that names a version comes from another version, which would run in this daemon's place: it is
+		// refused when it was meant for a daemon that has gone since, and by a build from source, which a release
+		// counts as older than itself. Antigravity, started in a test laptop's shell, runs the release's MCP server
+		// from its person's own settings.
+		if req.Version != "" && (req.Version != release.Version || release.Dev()) {
 			_ = enc.Encode(ipc.Reply{Err: "this daemon runs " + release.Version})
 			break
 		}

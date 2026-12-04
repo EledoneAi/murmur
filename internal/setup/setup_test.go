@@ -192,6 +192,25 @@ func TestAntigravityHook(t *testing.T) {
 	}
 }
 
+// A build from source whose hook runs without MURMUR_HOME, as Antigravity runs a test laptop's from a project's
+// .agents in a shell that isn't the test laptop's, says nothing: the daemon it would reach is its developer's own.
+func TestDevHookWithoutHome(t *testing.T) {
+	t.Setenv("MURMUR_HOME", "")
+	if err := os.MkdirAll(config.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fakeDaemon(t, &ipc.Reply{OK: true, Text: "brief"})
+	input := `{"conversationId":"c1","workspacePaths":["/work"],"lastUserInput":"hi"}`
+	if out := run(hookish.Antigravity, harness.Start, input); out != nil {
+		t.Fatalf("a build from source spoke to its developer's own murmur: %s", out)
+	}
+	defer func(v string) { release.Version = v }(release.Version)
+	release.Version = "1.0.0"
+	if out := run(hookish.Antigravity, harness.Start, input); !strings.Contains(string(out), "brief") {
+		t.Fatalf("a release without MURMUR_HOME: %q", out)
+	}
+}
+
 // The edit hook prints the daemon's reason as Claude Code's refusal, and nothing at all when no daemon runs or it
 // doesn't answer in time: an edit never waits long, and never starts the daemon.
 func TestEditHook(t *testing.T) {

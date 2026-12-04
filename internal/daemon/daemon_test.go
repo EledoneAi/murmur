@@ -22,6 +22,7 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/harness/claude"
 	"github.com/EledoneAi/murmur/v2/internal/ipc"
 	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v2/internal/release"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/fsnotify/fsnotify"
@@ -1382,6 +1383,16 @@ func TestStopNamesItsDaemon(t *testing.T) {
 	_ = json.NewDecoder(them).Decode(&r)
 	if r.OK || r.Err == "" {
 		t.Fatalf("stopped by a stop meant for 0.0.1: %+v", r)
+	}
+	// a build from source, as the tests are, isn't replaced by a release that names it either
+	c, them = net.Pipe()
+	defer them.Close()
+	go d.serve(c)
+	r = ipc.Reply{}
+	_ = json.NewEncoder(them).Encode(ipc.Request{Op: "stop", Version: release.Version})
+	_ = json.NewDecoder(them).Decode(&r)
+	if r.OK || r.Err == "" {
+		t.Fatalf("a build from source stopped for a release: %+v", r)
 	}
 }
 
