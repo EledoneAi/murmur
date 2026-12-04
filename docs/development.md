@@ -55,9 +55,12 @@ reads for a project in `.dev/antigravity` as it reads `~/.gemini/config` for eve
 the folder when it asks. It still loads your own `~/.gemini/config` too. A `murmur` MCP server registered there, by
 your own murmur or imported from Gemini CLI, is the one Antigravity starts (agy 1.5.24), not the test laptop's: it gets
 the shell's `MURMUR_HOME`, so its tools answer from the test laptop's daemon, with your installed release's code and
-not the build you are testing. A release never takes the place of the test laptop's daemon. Started from another
-shell, without `MURMUR_HOME`, the test laptop's hooks say nothing, so they never reach your own murmur. Agents in
-other checkouts don't get the test laptop's hooks unless those checkouts have the same `.agents` folder.
+not the build you are testing. While the test laptop's daemon runs, a release leaves it alone. Once it has stopped,
+which it does after ten minutes with nothing to do, that release starts its own in the test laptop's home and sets its
+coding tools up with its own path: `murmur status` then names the release's version, and `murmur solo` or `murmur join`
+from the test laptop's shell puts your build back. Started from another shell, without `MURMUR_HOME`, the test
+laptop's hooks say nothing, so they never reach your own murmur. Agents in other checkouts don't get the test laptop's
+hooks unless those checkouts have the same `.agents` folder.
 
 In that shell:
 

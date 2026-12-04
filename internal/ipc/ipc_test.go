@@ -55,7 +55,7 @@ func TestEnsureDaemonReplacesAnOlderOne(t *testing.T) {
 		}()
 		return stopped
 	}
-	for _, v := range []string{"1.1.0", "1.2.0"} {
+	for _, v := range []string{"1.1.0", "1.2.0", "dev"} { // dev: a build from source, which a release leaves to its developer
 		stopped := daemon(v)
 		if err := EnsureDaemon(); err != nil || started != 0 || len(stopped) != 0 {
 			t.Fatalf("a daemon of %s: %v, started %d", v, err, started)

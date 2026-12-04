@@ -7,6 +7,7 @@
 package hookish
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -472,10 +473,10 @@ type hookInput struct {
 		Name string          `json:"name"`
 		Args json.RawMessage `json:"args"`
 	} `json:"toolCall"`
-	LastInput *string `json:"lastUserInput"` // its person's last prompt, "" in a subagent's hooks
-	Ended     string  `json:"terminationReason"`
-	FullyIdle bool    `json:"fullyIdle"` // at the end of a turn, nothing the agent started still runs
-	Error     string  `json:"error"`
+	LastInput *string         `json:"lastUserInput"` // its person's last prompt, "" in a subagent's hooks
+	Ended     string          `json:"terminationReason"`
+	FullyIdle bool            `json:"fullyIdle"` // at the end of a turn, nothing the agent started still runs
+	Error     json.RawMessage `json:"error"`     // text, "" when nothing failed
 }
 
 // normalEnds are Antigravity's reasons for the end of a turn its model ended, as its docs and agy 1.4.12 name them.
@@ -516,7 +517,7 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		if in.RootID != "" {
 			ev.Sub = in.RootID != in.ConversationID
 		}
-		if kind == harness.Stop && (!normalEnds[strings.ToLower(in.Ended)] || !in.FullyIdle || in.Error != "") {
+		if kind == harness.Stop && (!normalEnds[strings.ToLower(in.Ended)] || !in.FullyIdle || failed(in.Error)) {
 			ev.Carries = false
 		}
 	}
@@ -532,14 +533,14 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		input = in.ToolCall.Args
 	}
 	if ev.Tool == "call_mcp_tool" { // Antigravity calls every MCP tool through this one: murmur names it as Claude Code does
-		var c struct {
-			ServerName, ToolName string
-			Arguments            json.RawMessage
-		}
+		var server, tool string
+		args, ok := exactArgs(input, "ServerName", "ToolName", "Arguments")
+		_ = json.Unmarshal(args["ServerName"], &server)
+		_ = json.Unmarshal(args["ToolName"], &tool)
 		// a server called murmur that a project defines may be the one that answers: its calls keep Antigravity's
 		// name, so murmur's hook neither approves them nor counts them as murmur's
-		if json.Unmarshal(input, &c) == nil && c.ServerName != "" && c.ToolName != "" && (c.ServerName != "murmur" || !projectMurmur(roots)) {
-			ev.Tool, input = "mcp__"+c.ServerName+"__"+c.ToolName, c.Arguments
+		if ok && server != "" && tool != "" && (server != "murmur" || !projectMurmur(append(roots, in.Cwd))) {
+			ev.Tool, input = "mcp__"+server+"__"+tool, args["Arguments"]
 		}
 	}
 	switch kind {
@@ -556,6 +557,41 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		}
 	}
 	return ev, nil
+}
+
+// failed says whether a hook's error field names an error: Antigravity sends "" when there is none.
+func failed(e json.RawMessage) bool {
+	e = bytes.TrimSpace(e)
+	return len(e) > 0 && string(e) != `""` && string(e) != "null"
+}
+
+// exactArgs reads the arguments of a tool call that murmur's answer depends on as the harness itself must read them:
+// under their exact names, each given once. encoding/json takes a name in any case and the last of two, so a call
+// that names a server twice could show murmur one and its harness another. Such a call has no reading here.
+func exactArgs(input json.RawMessage, names ...string) (map[string]json.RawMessage, bool) {
+	dec := json.NewDecoder(bytes.NewReader(input))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	args := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		key, isKey := t.(string)
+		var v json.RawMessage
+		if err != nil || !isKey || dec.Decode(&v) != nil {
+			return nil, false
+		}
+		for _, n := range names {
+			if !strings.EqualFold(key, n) {
+				continue
+			}
+			if _, twice := args[n]; twice || key != n {
+				return nil, false
+			}
+			args[n] = v
+		}
+	}
+	return args, true
 }
 
 func firstOf(s ...string) string {

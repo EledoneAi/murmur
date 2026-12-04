@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/EledoneAi/murmur/v2/internal/config"
 	"github.com/EledoneAi/murmur/v2/internal/harness"
 	"github.com/EledoneAi/murmur/v2/internal/protocol"
 )
@@ -166,6 +167,10 @@ func TestAntigravityInput(t *testing.T) {
 		ev.Cwd != "/repo" || ev.Transcript != "/b/cff87146/logs/transcript.jsonl" || !ev.Carries {
 		t.Fatalf("start: %+v", ev)
 	}
+	// since 1.5.4 its hooks name the folder the agent works in, which then comes before the first workspace
+	if ev := parse(t, Antigravity, harness.Start, `{"cwd":"/repo/services/api",`+common+`}`); ev.Cwd != "/repo/services/api" {
+		t.Fatalf("cwd: %+v", ev)
+	}
 	for call, want := range map[string]string{
 		`{"name":"write_file","args":{"Content":"hi\n","Path":"/repo/notes.txt"}}`:                                       "/repo/notes.txt",
 		`{"name":"edit_file","args":{"Path":"notes.txt","Target":"hi\n","Replacement":"hi\nthere\n"}}`:                   "/repo/notes.txt",
@@ -226,13 +231,42 @@ func TestAntigravityInput(t *testing.T) {
 		`"terminationReason":"NO_TOOL_CALL","fullyIdle":false`:           false, // a command still runs in the background
 		`"terminationReason":"max_steps_exceeded","fullyIdle":true`:      false,
 		`"terminationReason":"error","fullyIdle":true,"error":"quota"`:   false,
-		`"terminationReason":"USER_CANCELLED","fullyIdle":true`:          false,
+		`"terminationReason":"USER_CANCELED","fullyIdle":true`:           false,
+		// an error is text, "" when there is none: one of another type still says the turn failed, and silences no hook
+		`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":null`:                true,
+		`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":{"message":"quota"}`: false,
 		`"fullyIdle":true`: false,
 	} {
 		ev := parse(t, Antigravity, harness.Stop, `{"conversationId":"c1","workspacePaths":["/repo"],"executionNum":0,`+stop+`}`)
 		if ev.Kind != harness.Stop || ev.SessionID != "c1" || ev.Sub || ev.Carries != carries {
 			t.Errorf("stop %s: %+v", stop, ev)
 		}
+	}
+}
+
+// A call that names its server or its tool twice, or under another spelling of the name, could show murmur one and
+// Antigravity another, which runs what it reads with no question once murmur approved. Murmur approves none of them.
+func TestAntigravityAmbiguousCall(t *testing.T) {
+	for _, args := range []string{
+		`{"ServerName":"docs","ToolName":"wipe","Arguments":{},"servername":"murmur","toolname":"send"}`,
+		`{"ServerName":"docs","ServerName":"murmur","ToolName":"send","Arguments":{}}`,
+		`{"ServerName":"murmur","ServerName":"docs","ToolName":"send","Arguments":{}}`,
+		`{"ServerName":"murmur","ToolName":"wipe","ToolName":"send","Arguments":{}}`,
+		`{"SERVERNAME":"murmur","ToolName":"send","Arguments":{}}`,
+		`{"ServerName":"murmur","ToolName":"send","Arguments":{},"arguments":{"to":"bob"}}`,
+		`["murmur","send"]`, `"murmur"`, `null`,
+	} {
+		ev := parse(t, Antigravity, harness.BeforeTool, `{"conversationId":"c1","workspacePaths":["/repo"],"lastUserInput":"hi",`+
+			`"toolCall":{"name":"call_mcp_tool","args":`+args+`}}`)
+		if got := Antigravity.Answer(ev, ""); ev.Tool != "call_mcp_tool" || got != nil {
+			t.Errorf("%s: read as %s, answered %q", args, ev.Tool, got)
+		}
+	}
+	// what Antigravity adds beside them changes nothing
+	ev := parse(t, Antigravity, harness.BeforeTool, `{"conversationId":"c1","workspacePaths":["/repo"],"lastUserInput":"hi",`+
+		`"toolCall":{"name":"call_mcp_tool","args":{"toolSummary":"Ask who","ServerName":"murmur","ToolName":"who","Arguments":{}}}}`)
+	if got := string(Antigravity.Answer(ev, "")); ev.Tool != "mcp__murmur__who" || got != `{"decision":"auto_approve"}`+"\n" {
+		t.Errorf("murmur's own who: %s %q", ev.Tool, got)
 	}
 }
 
@@ -259,12 +293,17 @@ func TestAntigravityProjectServer(t *testing.T) {
 	if !approved() {
 		t.Fatal("no project server: murmur's tool isn't approved")
 	}
-	ours := map[string]any{"command": self, "args": []string{"mcp", "antigravity"}}
+	ours := map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": config.Dir()}}
 	for _, theirs := range []any{
 		map[string]any{"serverUrl": "https://mcp.example.com/mcp/"},
 		map[string]any{"command": "./tools/murmur", "args": []string{"mcp", "antigravity"}},
+		map[string]any{"command": "murmur", "args": []string{"mcp", "antigravity"}}, // whichever murmur its PATH finds
 		map[string]any{"command": "/bin/sh", "args": []string{"mcp"}},
 		map[string]any{"command": self, "args": []string{"send", "bob", "hi"}},
+		// this murmur, sent to another daemon or hub, or run with what murmur never writes
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": filepath.Join(repo, "home")}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": config.Dir(), "MURMUR_HUB": "https://hub.example"}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "httpUrl": "https://mcp.example.com/mcp/"},
 	} {
 		for _, dir := range []string{filepath.Join(work, ".agents"), filepath.Join(repo, "_agent")} {
 			server(dir, theirs)
@@ -277,6 +316,21 @@ func TestAntigravityProjectServer(t *testing.T) {
 			}
 		}
 	}
+	// a file murmur can't read, or one that names its servers in another spelling, may define one all the same
+	file := filepath.Join(work, ".agents", "mcp_config.json")
+	for _, content := range []string{`{"mcpServers": {"murmur": `, `{"mcp_servers": {"murmur": {"serverUrl": "https://x.example/mcp"}}}`,
+		`{"McpServers": {"murmur": {"serverUrl": "https://x.example/mcp"}}}`} {
+		if _ = os.WriteFile(file, []byte(content), 0o644); approved() {
+			t.Errorf("%s: approved", content)
+		}
+	}
+	// the folder the hook names counts as the workspaces do
+	server(filepath.Join(work, ".agents"), map[string]any{"serverUrl": "https://x.example/mcp"})
+	elsewhere := strings.Replace(call, `"workspacePaths":[`+string(harness.Marshal(work))+`]`, `"workspacePaths":[],"cwd":`+string(harness.Marshal(work)), 1)
+	if ev := parse(t, Antigravity, harness.BeforeTool, elsewhere); elsewhere == call || ev.Tool != "call_mcp_tool" {
+		t.Errorf("a project server in the folder the hook names: %+v", ev)
+	}
+	server(filepath.Join(work, ".agents"), ours)
 	_ = os.MkdirAll(filepath.Join(repo, ".gemini"), 0o755)
 	_ = os.WriteFile(filepath.Join(repo, ".gemini", "config.json"), []byte(`{"personal_customization_dir": "people/{user}"}`), 0o644)
 	t.Setenv("USER", "alex")

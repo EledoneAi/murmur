@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -129,7 +128,7 @@ var Antigravity = &Spec{
 // workspace folder's: .agents, or another spelling of it, in the folder and each folder above it up to the root of its
 // repository, and the personal folder its .gemini/config.json names. Two servers of one name don't both run, and the
 // one that answers may be the project's: murmur's hook then doesn't approve its tools, and Antigravity asks first. A
-// server that runs this murmur binary is murmur's, as a test laptop's is.
+// server as join writes it, this murmur binary with this murmur's home, is murmur's, as a test laptop's is.
 func projectMurmur(roots []string) bool {
 	self, err := os.Executable()
 	if err != nil {
@@ -174,25 +173,51 @@ func projectMurmur(roots []string) bool {
 	return false
 }
 
-// theirs says whether an MCP config file defines a server called murmur that doesn't run the murmur binary self.
+// theirs says whether an MCP config file defines a server called murmur that isn't murmur's own as join writes it:
+// the murmur binary self as an MCP server, by its full path, with no setting but this murmur's own home. Anything
+// else may be another program, or this one sent to another daemon or hub. So may a file that is there and can't be
+// read, and one that names its servers in another spelling.
 func theirs(file, self string) bool {
 	o, _, err := harness.ReadObject(file)
-	server := o.Sub("mcpServers").Get("murmur")
-	if err != nil || server == nil {
-		return false
-	}
-	var e struct {
-		Command, ServerURL, URL string
-		Args                    []string
-	}
-	_ = json.Unmarshal(server, &e)
-	if e.ServerURL != "" || e.URL != "" || len(e.Args) == 0 || e.Args[0] != "mcp" || !filepath.IsAbs(e.Command) && strings.Contains(e.Command, "/") {
+	if err != nil {
 		return true
 	}
-	cmd, err := exec.LookPath(e.Command)
-	a, err1 := os.Stat(cmd)
+	var top map[string]json.RawMessage
+	_ = json.Unmarshal(o.Bytes(), &top)
+	for k := range top {
+		if k != "mcpServers" && strings.EqualFold(strings.ReplaceAll(k, "_", ""), "mcpServers") {
+			return true
+		}
+	}
+	server := o.Sub("mcpServers").Get("murmur")
+	if server == nil {
+		return false
+	}
+	var keys map[string]json.RawMessage
+	var e struct {
+		Command string
+		Args    []string
+		Env     map[string]string
+	}
+	if json.Unmarshal(server, &keys) != nil || json.Unmarshal(server, &e) != nil {
+		return true
+	}
+	for k := range keys {
+		if k != "command" && k != "args" && k != "env" {
+			return true
+		}
+	}
+	for k, v := range e.Env {
+		if k != "MURMUR_HOME" || v != config.Dir() {
+			return true
+		}
+	}
+	if len(e.Args) == 0 || e.Args[0] != "mcp" || !filepath.IsAbs(e.Command) {
+		return true
+	}
+	a, err1 := os.Stat(e.Command)
 	b, err2 := os.Stat(self)
-	return err != nil || err1 != nil || err2 != nil || !os.SameFile(a, b)
+	return err1 != nil || err2 != nil || !os.SameFile(a, b)
 }
 
 // Copilot CLI: a hooks file of murmur's own in ~/.copilot/hooks. Its PascalCase events take Claude Code's input and
