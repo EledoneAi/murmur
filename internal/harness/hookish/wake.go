@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ const attachTool = "murmur attach"
 const wakeText = "Murmur has messages for you: they follow."
 
 // wakeWait is how long agentapi gets to start a turn: the daemon hands a message over while it waits.
-const wakeWait = 3 * time.Second
+const wakeWait = 5 * time.Second
 
 // attachCommand is the command murmur asks the agent to run, and the only one its hook approves: exe is murmur.
 func attachCommand(exe string) string { return harness.ShellQuote(exe) + " attach" }
@@ -53,13 +52,25 @@ func attaches(input json.RawMessage, exe string) (attach, outside bool) {
 	return line == attachCommand(exe), out != nil && string(out) != "false"
 }
 
-func (s *Spec) Wakes() bool { return s.wakes }
+// agy is Antigravity's CLI as the daemon finds it, for a way in that is one. Nothing a session's hooks said picks
+// the program: a daemon that has no agy on its PATH wakes nothing.
+func (s *Spec) agy(to harness.Session) (string, error) {
+	if !s.wakes || !local(to.Socket) || !wayIn.MatchString(to.ID) || !wayIn.MatchString(to.Token) {
+		return "", errors.New("no way in")
+	}
+	return exec.LookPath(s.command)
+}
+
+func (s *Spec) Ready(to harness.Session) error {
+	_, err := s.agy(to)
+	return err
+}
 
 // argsOf reads a process's arguments; tests replace it.
 var argsOf = harness.Args
 
 func (s *Spec) WakeHint(to harness.Session, exe string) string {
-	if !s.wakes {
+	if _, err := exec.LookPath(s.command); !s.wakes || err != nil { // without agy the daemon could do nothing with the way in
 		return ""
 	}
 	for _, a := range argsOf(to.PID) { // agy -p prints one answer and exits: nobody waits there, and a script reads what it prints
@@ -100,15 +111,7 @@ func local(addr string) bool {
 }
 
 func (s *Spec) Wake(to harness.Session) error {
-	if !s.wakes || !local(to.Socket) || !wayIn.MatchString(to.ID) || !wayIn.MatchString(to.Token) {
-		return errors.New("no way in")
-	}
-	// Antigravity's CLI as the daemon finds it, or else the one that runs the session: a daemon a desktop app
-	// started may have a PATH without it
-	exe, err := exec.LookPath(s.command)
-	if running := harness.Executable(to.PID); err != nil && filepath.Base(running) == s.command {
-		exe, err = running, nil
-	}
+	exe, err := s.agy(to)
 	if err != nil {
 		return err
 	}
@@ -125,15 +128,15 @@ func (s *Spec) Wake(to harness.Session) error {
 	if err != nil {
 		return err
 	}
-	// agentapi exits 0 whatever happened, and says what in JSON
+	// agentapi exits 0 whatever happened, and says what in JSON. Its own words stay out of the error, which the
+	// daemon logs to a file: they may name the address.
 	var r struct {
-		Error    string `json:"error"`
 		Response struct {
 			Sent json.RawMessage `json:"sendMessage"`
 		} `json:"response"`
 	}
 	if json.Unmarshal(out, &r) != nil || len(r.Response.Sent) == 0 {
-		return errors.New("agentapi: " + firstOf(r.Error, "an answer murmur can't read"))
+		return errors.New("agentapi started no turn")
 	}
 	return nil
 }

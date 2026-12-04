@@ -1120,6 +1120,11 @@ func TestWakeAnIdleSession(t *testing.T) {
 		woke = append(woke, s)
 		return fails
 	}
+	bin := t.TempDir() // Antigravity's CLI, which the daemon must be able to run to ask for a way in or take one
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	sleeper := exec.Command("sleep", "60") // another process, whose arguments are its own
 	if err := sleeper.Start(); err != nil {
 		t.Skip(err)
@@ -1175,12 +1180,12 @@ func TestWakeAnIdleSession(t *testing.T) {
 		t.Fatalf("the way in: %v %+v", ok, way)
 	}
 
-	// murmur asks at the end of a turn, not in the brief, and the agent goes on with it
+	// murmur asks at the end of a turn, not in the brief; the session is at work again once a hook of what follows is heard
 	if got := hook(harness.Start, harness.Event{}); strings.Contains(got, " attach") {
 		t.Fatalf("the brief, which is data to the agent, asks for it: %q", got)
 	}
 	hook(harness.Prompt, harness.Event{})
-	if got := hook(harness.Stop, harness.Event{}); !strings.Contains(got, " attach") || c1().status != protocol.StatusBusy {
+	if got := hook(harness.Stop, harness.Event{}); !strings.Contains(got, " attach") || c1().status != protocol.StatusIdle {
 		t.Fatalf("at the end of its first turn: %q, %s", got, c1().status)
 	}
 	// with the sandbox on, Antigravity asks its person before the command runs outside it: the session waits for them
@@ -1222,11 +1227,17 @@ func TestWakeAnIdleSession(t *testing.T) {
 	if got := hook(harness.Attach, codex); got != "" || agent("codex/t1").token != "" || agent("codex/t1").sock != "/its/own" {
 		t.Fatalf("a way in for Codex: %q %+v", got, agent("codex/t1"))
 	}
-	for _, w := range []harness.Event{{Socket: way.Socket}, {Token: way.Token}} {
-		if hook(harness.Attach, w) != "" || c1().token != "" {
-			t.Fatalf("half a way in: %+v", w)
+	for _, w := range []harness.Event{{Socket: way.Socket}, {Token: way.Token}, {Socket: "http://localhost:61212", Token: way.Token},
+		{Socket: "example.com:443", Token: way.Token}, {Socket: way.Socket, Token: "a+b/c="}} {
+		if hook(harness.Attach, w) != "" || c1().token != "" { // murmur attach says it can't, and nothing asks again
+			t.Fatalf("a way in no message could use: %+v", w)
 		}
 	}
+	t.Setenv("PATH", t.TempDir())
+	if hook(harness.Attach, way) != "" || c1().token != "" {
+		t.Fatal("a way in for a daemon that can't run agy")
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if got := hook(harness.Attach, way); !strings.Contains(got, "can now reach") || c1().status != protocol.StatusIdle {
 		t.Fatalf("its own process: %q, %s", got, c1().status)
 	}
@@ -1238,7 +1249,12 @@ func TestWakeAnIdleSession(t *testing.T) {
 	if note := send("m2"); note != "" || len(woke) != 0 {
 		t.Fatalf("to a session at work: %q, woke %d", note, len(woke))
 	}
-	hook(harness.Stop, harness.Event{}) // carries m2: the agent goes on
+	// nor is one that waits for its person's answer in the middle of a turn, whatever its last turn's end was
+	hook(harness.BeforeTool, harness.Event{Needs: "permission"})
+	if note := send("m2b"); !strings.Contains(note, waits) || len(woke) != 0 {
+		t.Fatalf("to a session at a permission prompt: %q, woke %d", note, len(woke))
+	}
+	hook(harness.Stop, harness.Event{}) // carries both: the agent goes on
 	hook(harness.Stop, harness.Event{})
 	// one that waits is woken, once for what is queued
 	if note := send("m3"); note != "" || len(woke) != 1 || woke[0].ID != "c1" || woke[0].Socket != way.Socket || woke[0].Token != way.Token {

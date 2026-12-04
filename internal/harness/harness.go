@@ -66,8 +66,9 @@ type Pusher interface {
 // The messages themselves still leave with its hooks' answers, which the turn it starts runs. The daemon asks at the
 // end of a turn, the one answer of a hook an agent acts on: what a session is told as it starts is data to it.
 type Waker interface {
-	// Wakes says whether the harness has such a way in at all: the harnesses of one type share the methods.
-	Wakes() bool
+	// Ready says why the way in s holds, its Socket and Token, can't start a turn in it, when it can't: a harness
+	// that has no such way in, one that isn't a port of this laptop, a daemon that can't run the harness's command.
+	Ready(s Session) error
 	// WakeHint tells the agent of s how to hand the way in over, with exe as murmur, or is "" for a session that
 	// can't be woken: one that runs a single prompt and exits has nobody to wait for.
 	WakeHint(s Session, exe string) string
@@ -169,7 +170,7 @@ type Event struct {
 	Tool       string            `json:"tool,omitempty"`   // the harness's name for the tool, on before-tool and after-tool
 	Call       *Call             `json:"call,omitempty"`   // the tool call, in murmur's words
 	Paths      []string          `json:"paths,omitempty"`  // the files an edit would change, absolute, on before-tool
-	Needs      string            `json:"needs,omitempty"`  // permission or input, on needs
+	Needs      string            `json:"needs,omitempty"`  // permission or input: on needs, and on a tool call its harness asks its person about
 	Title      string            `json:"title,omitempty"`  // the session's title, when the harness says it
 	Version    string            `json:"version,omitempty"`
 	// Carries says the harness reads this hook's answer into the agent's context, so messages waiting for the

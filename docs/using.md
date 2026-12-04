@@ -296,12 +296,17 @@ in how a message reaches their agents:
   the command run, and one line that says whether it worked. The command hands the two to murmur's background process,
   which keeps them in memory, never in a file, while that `agy` runs. From then on a message for the agent while it
   waits for you starts a turn, at your cost as any turn is, and the message comes in with it. Messages still wait for
-  your next prompt, and their sender is told, in these cases:
-  - until the agent has run the command, and in `agy -p`, which prints one answer and exits, where murmur doesn't ask;
-  - after a turn that you, an error or the step limit stopped: only an agent that ended its turn itself is woken;
-  - once the agent API refused, or a turn murmur started never showed: murmur forgets the way in, and asks the agent
-    again at the end of a later turn. It asks three times in a session at most, and again in each `agy` that resumes
-    the conversation and after murmur's background process restarts.
+  your next prompt in these cases:
+  - until the agent has run the command; in `agy -p`, which prints one answer and exits, where murmur doesn't ask; and
+    when murmur's background process can't find `agy` on its `PATH`;
+  - after a turn that you, an error or the step limit stopped, or that left something running: only an agent that
+    ended its turn itself, with nothing it started still running, is woken;
+  - once the agent API refused, or a turn murmur started never showed within half a minute, as when you turned
+    murmur's hooks off: murmur forgets the way in, and asks the agent again at the end of a later turn. It asks three
+    times in a session at most, and again in each `agy` that resumes the conversation and after murmur's background
+    process restarts.
+
+  The sender is told that the message waits, but for one sent during that half minute.
 
   Antigravity's terminal sandbox keeps the command from murmur. The agent then asks to run it outside the sandbox,
   which is yours to allow, once or for good: until you answer, murmur shows the agent as waiting for you. `who` still

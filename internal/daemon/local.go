@@ -185,7 +185,12 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		// process that runs it, and kept in memory alone
 		s := d.sessions[key]
 		w, wakes := setup.Harness(ev.Harness).(harness.Waker)
-		ok := wakes && w.Wakes() && s != nil && s.hooked && ev.PID == s.pid && ev.Socket != "" && ev.Token != ""
+		ok := wakes && s != nil && s.hooked && ev.PID == s.pid
+		if ok { // and only a way in a message could use: murmur attach says so now, where the first message would find out
+			to := s.listed()
+			to.Socket, to.Token = ev.Socket, ev.Token
+			ok = w.Ready(to) == nil
+		}
 		if ok {
 			s.sock, s.token, s.woke = ev.Socket, ev.Token, time.Time{}
 		}

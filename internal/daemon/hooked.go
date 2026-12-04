@@ -176,8 +176,9 @@ func (d *Daemon) restoreLocked(sessions map[string]hookedSession) {
 const maxAsks = 3
 
 // askWay is what murmur says at the end of a turn to a session it can't wake: how its agent hands the way in over
-// (see harness.Waker). It asks once in a process that runs the session, whatever comes of it, and never a session
-// that messages wait for, which gets those. The agent goes on with it, so the session is at work.
+// (see harness.Waker). It asks once in a process that runs the session, again after a way in it forgot, and never a
+// session that messages wait for, which gets those. The session stays idle until a hook of the turn that follows is
+// heard: an answer the harness didn't read leaves no session shown at work.
 func (d *Daemon) askWay(key string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -186,15 +187,13 @@ func (d *Daemon) askWay(key string) string {
 		return ""
 	}
 	w, ok := setup.Harness(s.harness).(harness.Waker)
-	if !ok || !w.Wakes() {
+	if !ok {
 		return ""
 	}
 	s.asked = s.pid
 	hint := w.WakeHint(s.listed(), config.Exe())
 	if hint != "" {
 		s.asks++
-		d.statusLocked(s, protocol.StatusBusy, time.Now().UnixMilli())
-		d.changed()
 	}
 	return hint
 }
@@ -216,7 +215,7 @@ func (d *Daemon) wake(key string) bool {
 		return false
 	}
 	w, ok := setup.Harness(s.harness).(harness.Waker)
-	if !ok || !w.Wakes() {
+	if !ok {
 		d.mu.Unlock()
 		return false
 	}
@@ -231,11 +230,11 @@ func (d *Daemon) wake(key string) bool {
 	s.woke = time.Now()
 	to, run := s.listed(), d.waker
 	d.mu.Unlock()
-	if run(w, to) == nil {
+	err := run(w, to)
+	if err == nil {
 		return true
 	}
-	// what agentapi said stays out of the log, which is a file: it may name the address
-	log.Printf("could not wake %s: its messages wait for its next prompt", to.Name)
+	log.Printf("could not wake %s, whose messages wait for its next prompt: %v", to.Name, err)
 	d.mu.Lock()
 	if s := d.sessions[key]; s != nil && s.token == to.Token {
 		d.forgetWayLocked(s)

