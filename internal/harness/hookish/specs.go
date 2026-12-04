@@ -103,8 +103,9 @@ func geminiTrust(s *Spec) []protocol.Check {
 // at the end of a turn; what follows a tool call is dropped. A tool fails when its hook fails or answers without a
 // decision, so murmur's hooks never fail and print nothing when they have nothing to say. MCP tools ask first, and
 // agy -p refuses what it can't ask: the hook before tools approves murmur's. A subagent's hooks name a conversation
-// of its own, with no prompt of its person's: murmur leaves them out. Antigravity has no setting for its folder, so
-// MURMUR_ANTIGRAVITY_DIR is murmur's own: a test laptop points it at a project's .agents, which Antigravity reads alike.
+// of its own, with no prompt of its person's and, since 1.5.22, the conversation its person sees: murmur leaves them
+// out. Antigravity has no setting for its folder, so MURMUR_ANTIGRAVITY_DIR is murmur's own: a test laptop points it
+// at a project's .agents, which Antigravity reads alike.
 var Antigravity = &Spec{
 	name: "antigravity", title: "Antigravity", command: "agy", dirVar: "MURMUR_ANTIGRAVITY_DIR",
 	dir: homeDir("MURMUR_ANTIGRAVITY_DIR", filepath.Join(".gemini", "config")), hooksFile: "hooks.json",

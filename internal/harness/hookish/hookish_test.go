@@ -206,6 +206,18 @@ func TestAntigravityInput(t *testing.T) {
 	if ev := parse(t, Antigravity, harness.Prompt, `{"conversationId":"c1","workspacePaths":["/repo"],"lastUserInput":"go on"}`); ev.Sub {
 		t.Fatalf("its person's session: %+v", ev)
 	}
+	// since 1.5.22 hooks name the conversation the person sees, as agy 1.5.24 sends it: a subagent's is another than
+	// its own, whatever the prompt says, and a session with no prompt yet is still its person's
+	for input, sub := range map[string]bool{
+		`{"conversationId":"0c4641a3","rootConversationId":"63b15ef4","lastUserInput":""}`:           true,
+		`{"conversationId":"0c4641a3","rootConversationId":"63b15ef4","lastUserInput":"go on"}`:      true,
+		`{"conversationId":"63b15ef4","rootConversationId":"63b15ef4","lastUserInput":""}`:           false,
+		`{"conversationId":"63b15ef4","rootConversationId":"63b15ef4","lastUserInput":"add a line"}`: false,
+	} {
+		if ev := parse(t, Antigravity, harness.Start, input); ev.Sub != sub {
+			t.Errorf("%s: sub %v", input, ev.Sub)
+		}
+	}
 	// messages go on with a turn only when the model ended it and nothing it started still runs; before 1.4.7, hooks
 	// had no lastUserInput, and each one speaks for its conversation
 	for stop, carries := range map[string]bool{

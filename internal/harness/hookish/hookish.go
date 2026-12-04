@@ -465,6 +465,7 @@ type hookInput struct {
 	Type         string          `json:"notification_type"`
 	// Antigravity's
 	ConversationID string   `json:"conversationId"`
+	RootID         string   `json:"rootConversationId"` // the conversation its person sees, a subagent's hooks too, since 1.5.22
 	Workspaces     []string `json:"workspacePaths"`
 	TranscriptPath string   `json:"transcriptPath"`
 	ToolCall       struct {
@@ -508,9 +509,13 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		}
 	}
 	if s.dialect == antigravityStyle {
-		// a subagent's hooks name a conversation of its own, with nothing of its parent's: the daemon takes in no
-		// session from them, but the hook still answers for murmur's tools
+		// a subagent's hooks name a conversation of its own: the daemon takes in no session from them, but the hook
+		// still answers for murmur's tools. Since 1.5.22 they name its person's conversation too; before, only the
+		// prompt tells them apart, which is empty in a subagent's
 		ev.Sub = in.LastInput != nil && *in.LastInput == ""
+		if in.RootID != "" {
+			ev.Sub = in.RootID != in.ConversationID
+		}
 		if kind == harness.Stop && (!normalEnds[strings.ToLower(in.Ended)] || !in.FullyIdle || in.Error != "") {
 			ev.Carries = false
 		}
