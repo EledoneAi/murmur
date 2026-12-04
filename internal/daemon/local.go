@@ -184,7 +184,8 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		// the way to wake a session, from a command its agent ran: taken for a session the daemon knows, from the
 		// process that runs it, and kept in memory alone
 		s := d.sessions[key]
-		ok := s != nil && s.hooked && ev.PID == s.pid && ev.Socket != "" && ev.Token != ""
+		w, wakes := setup.Harness(ev.Harness).(harness.Waker)
+		ok := wakes && w.Wakes() && s != nil && s.hooked && ev.PID == s.pid && ev.Socket != "" && ev.Token != ""
 		if ok {
 			s.sock, s.token, s.woke = ev.Socket, ev.Token, time.Time{}
 		}

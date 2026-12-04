@@ -7,6 +7,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,26 +32,28 @@ const attachTool = "murmur attach"
 // wakeText is what starts the turn: the messages come with the hook that follows it, in murmur's envelope.
 const wakeText = "Murmur has messages for you: they follow."
 
+// wakeWait is how long agentapi gets to start a turn: the daemon hands a message over while it waits.
+const wakeWait = 3 * time.Second
+
 // attachCommand is the command murmur asks the agent to run, and the only one its hook approves: exe is murmur.
 func attachCommand(exe string) string { return harness.ShellQuote(exe) + " attach" }
 
-// attaches says whether a shell tool call runs that command and nothing else: the command line is murmur's, to the
-// letter, and every other argument is one murmur knows the meaning of. A call with any other is left for Antigravity
-// to ask about, and so is one that leaves its terminal sandbox (BypassSandbox): the sandbox keeps a command from
-// murmur's binary and from its daemon's socket, so the agent asks to run this one outside it, and that is for
-// Antigravity and its person to allow, which agy 1.5.24 keeps to itself whatever a hook answers.
-func attaches(input json.RawMessage, exe string) bool {
+// attaches says whether a shell tool call runs that command and nothing else, and whether it would run it outside
+// Antigravity's terminal sandbox. The command line is murmur's to the letter: a shell reads a space that isn't one
+// of its own as part of a word, so not even one of those may come before it. Every other argument is one murmur
+// knows the meaning of.
+func attaches(input json.RawMessage, exe string) (attach, outside bool) {
 	args, ok := exactArgs(input, "CommandLine", "BypassSandbox", "WaitMsBeforeAsync", "toolSummary")
 	var all map[string]json.RawMessage
 	var line string
 	if !ok || json.Unmarshal(input, &all) != nil || len(all) != len(args) || json.Unmarshal(args["CommandLine"], &line) != nil {
-		return false
+		return false, false
 	}
-	if out := args["BypassSandbox"]; out != nil && string(out) != "false" {
-		return false
-	}
-	return strings.TrimSpace(line) == attachCommand(exe)
+	out := args["BypassSandbox"]
+	return line == attachCommand(exe), out != nil && string(out) != "false"
 }
+
+func (s *Spec) Wakes() bool { return s.wakes }
 
 // argsOf reads a process's arguments; tests replace it.
 var argsOf = harness.Args
@@ -79,19 +84,31 @@ func (s *Spec) Way() (harness.Event, bool) {
 // agentAPI runs Antigravity's agentapi with env and returns what it printed; tests replace it.
 var agentAPI = func(ctx context.Context, exe string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, exe, append([]string{"agentapi"}, args...)...)
-	cmd.Env = env
+	cmd.Env, cmd.WaitDelay = env, time.Second // the limit holds whatever a child of agy's keeps open
 	return cmd.Output()
 }
 
+// wayIn are a conversation's id and a token as Antigravity writes them: what goes to agentapi as an argument can't
+// pass for one of its options, and what goes in its environment is one plain word.
+var wayIn = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
+// local says whether addr is a port of this laptop, and nothing more than that: the token goes nowhere else.
+func local(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, perr := strconv.Atoi(port)
+	return err == nil && perr == nil && n > 0 && n < 1<<16 && (host == "localhost" || net.ParseIP(host).IsLoopback())
+}
+
 func (s *Spec) Wake(to harness.Session) error {
-	// the address came from a command on this laptop: the token goes nowhere else
-	if host, _, err := net.SplitHostPort(to.Socket); err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
-		return errors.New("its agent API isn't on this laptop")
-	}
-	if !s.wakes || to.Token == "" || to.ID == "" {
+	if !s.wakes || !local(to.Socket) || !wayIn.MatchString(to.ID) || !wayIn.MatchString(to.Token) {
 		return errors.New("no way in")
 	}
+	// Antigravity's CLI as the daemon finds it, or else the one that runs the session: a daemon a desktop app
+	// started may have a PATH without it
 	exe, err := exec.LookPath(s.command)
+	if running := harness.Executable(to.PID); err != nil && filepath.Base(running) == s.command {
+		exe, err = running, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -102,7 +119,7 @@ func (s *Spec) Wake(to harness.Session) error {
 			env = append(env, kv)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), wakeWait)
 	defer cancel()
 	out, err := agentAPI(ctx, exe, env, "send-message", "--title=murmur", to.ID, wakeText)
 	if err != nil {

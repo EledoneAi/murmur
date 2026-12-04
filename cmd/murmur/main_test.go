@@ -12,7 +12,8 @@ func TestUnknownOption(t *testing.T) {
 		want string
 	}{{nil, ""}, {[]string{"--plain"}, ""}, {[]string{"status", "--json"}, ""}, {[]string{"status", "--yes"}, "--yes"},
 		{[]string{"uninstall", "-y"}, ""}, {[]string{"send", "bob", "hi"}, ""}, {[]string{"btw", "bob/b1", "--why?"}, ""},
-		{[]string{"btw-answers", "auto"}, ""}, {[]string{"btw-answers", "sometimes"}, "sometimes"}} {
+		{[]string{"btw-answers", "auto"}, ""}, {[]string{"btw-answers", "sometimes"}, "sometimes"},
+		{[]string{"attach"}, ""}, {[]string{"attach", "--all"}, "--all"}} { // an agent's own command takes nothing
 		cmd := ""
 		if len(c.args) > 0 {
 			cmd = c.args[0]

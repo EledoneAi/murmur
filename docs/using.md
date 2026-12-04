@@ -292,14 +292,21 @@ in how a message reaches their agents:
   Antigravity, they stay off: `murmur doctor` says so.
 - **An idle Antigravity agent** runs no hook, so murmur can't hand it anything. Antigravity's own agent API can start a
   turn in a conversation, and gives its address and token only to the commands the agent runs with its shell tool. So
-  at the end of a session's first turn, murmur asks the agent to run `murmur attach` once: you see it run, and one line
-  that says whether it worked. The command hands the two to murmur's background process, which keeps them in memory,
-  never in a file, while that `agy` runs. From then on a message for the agent while it waits for you starts a turn, at
-  your cost as any turn is, and the message comes in with it. Until the agent has done so, after murmur's background
-  process restarts and until the session's next turn ends, and whenever the agent API refuses, messages wait for your
-  next prompt as before, and their sender is told. Murmur doesn't ask in `agy -p`, which prints one answer and exits.
-  Antigravity's terminal sandbox keeps the command from murmur: the agent then asks to run it outside the sandbox,
-  which is yours to allow, once or for good. Only the CLI has been tried.
+  the first time an agent ends a turn with no message waiting for it, murmur asks it to run `murmur attach`: you see
+  the command run, and one line that says whether it worked. The command hands the two to murmur's background process,
+  which keeps them in memory, never in a file, while that `agy` runs. From then on a message for the agent while it
+  waits for you starts a turn, at your cost as any turn is, and the message comes in with it. Messages still wait for
+  your next prompt, and their sender is told, in these cases:
+  - until the agent has run the command, and in `agy -p`, which prints one answer and exits, where murmur doesn't ask;
+  - after a turn that you, an error or the step limit stopped: only an agent that ended its turn itself is woken;
+  - once the agent API refused, or a turn murmur started never showed: murmur forgets the way in, and asks the agent
+    again at the end of a later turn. It asks three times in a session at most, and again in each `agy` that resumes
+    the conversation and after murmur's background process restarts.
+
+  Antigravity's terminal sandbox keeps the command from murmur. The agent then asks to run it outside the sandbox,
+  which is yours to allow, once or for good: until you answer, murmur shows the agent as waiting for you. `who` still
+  says of every Antigravity agent that it takes messages while it works; what `send` answers says whether a message
+  waits. Only the CLI has been tried.
 
 ## What `murmur join` changes
 
@@ -341,8 +348,7 @@ For each coding tool it finds, and only those:
   whose hook fails, and a murmur that is gone lets every tool through. The MCP server in `mcp_config.json` there.
   Antigravity asks before every MCP tool and before a shell command it doesn't know, and `agy -p` refuses what it can't
   ask, so murmur's hook before tools approves `who`, `send` and `btw`, and the one shell command murmur asks the agent
-  for, `murmur attach` with nothing before or after it and inside the terminal sandbox when there is one, and nothing
-  else. It doesn't approve them when a project defines a server of its own called `murmur` (in its
+  for, `murmur attach` to the letter and inside the terminal sandbox when there is one, and nothing else. It doesn't approve them when a project defines a server of its own called `murmur` (in its
   `.agents` folders): that server may be the one that answers, and Antigravity asks first.
 - `~/.murmur/`: config and sign-in token, the background process's socket and log, the history of messages and
   questions by the way.

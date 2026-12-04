@@ -63,10 +63,11 @@ type Pusher interface {
 
 // Waker is a harness whose session murmur can start a turn in while it waits for its person, once the session's agent
 // has handed over the way in: Antigravity's agent API, whose address and token only a command its agent runs is given.
-// The messages themselves still leave with its hooks' answers, which the turn it starts runs. A harness of the same
-// type that has no such way in says so with an empty WakeHint. The daemon asks at the end of a turn, the one
-// answer of a hook an agent acts on: what a session is told as it starts is data to it.
+// The messages themselves still leave with its hooks' answers, which the turn it starts runs. The daemon asks at the
+// end of a turn, the one answer of a hook an agent acts on: what a session is told as it starts is data to it.
 type Waker interface {
+	// Wakes says whether the harness has such a way in at all: the harnesses of one type share the methods.
+	Wakes() bool
 	// WakeHint tells the agent of s how to hand the way in over, with exe as murmur, or is "" for a session that
 	// can't be woken: one that runs a single prompt and exits has nobody to wait for.
 	WakeHint(s Session, exe string) string

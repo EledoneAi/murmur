@@ -527,7 +527,7 @@ func Hook(name, event string) {
 	hook(Harness(name), event, os.Stdin, os.Stdout)
 }
 
-// Attach is what an agent runs as `murmur attach` when murmur asked it to as its session started (see harness.Waker):
+// Attach is what an agent runs as `murmur attach` when murmur asked it to at the end of a turn (see harness.Waker):
 // it hands the daemon the way to wake the session, which only a command the agent runs is given, and says what came
 // of it, and whether it could reach the daemon at all: a sandboxed shell can't, and its agent may then run the
 // command outside the sandbox. It starts no daemon, which would then run with the way in in its environment: a daemon

@@ -35,7 +35,9 @@ type session struct {
 	sock    string
 	token   string    // the secret sock asks for, when the session's agent handed the two over (see harness.Waker)
 	woke    time.Time // when murmur last started a turn in it, until one of its hooks is heard
-	asked   bool      // murmur asked its agent for the way in, in the process that runs it now
+	rested  bool      // its last turn ended as its model chose, with nothing still running: only then is it woken
+	asked   int       // the process in which murmur last asked its agent for the way in
+	asks    int       // how many times it asked, maxAsks at most
 	started string    // the process start time the harness records, to tell a reused pid apart
 	proc    string    // its process's start time as harness.StartTime read it when the daemon took the session in
 	hooked  bool      // learned from its hooks, for a harness that keeps no registry of its sessions
