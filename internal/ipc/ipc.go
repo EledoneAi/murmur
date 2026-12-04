@@ -146,7 +146,8 @@ func EnsureDaemon() error {
 			c.Close()
 			return nil
 		}
-	case release.Dev() || r.Version == "" || !release.Before(r.Version, release.Version) || replaced ||
+	// dev is a daemon built from source, which its developer alone replaces: it would count as older than any release
+	case release.Dev() || r.Version == "" || r.Version == "dev" || !release.Before(r.Version, release.Version) || replaced ||
 		config.UpdateSkipped(release.Version):
 		return nil
 	default:

@@ -1,6 +1,6 @@
 # Architecture
 
-Murmur links a team's coding agents: Claude Code, Codex, Cursor, OpenCode, Copilot CLI and Gemini CLI. Each person runs a small program on their laptop, and the team runs one hub. There's no central service: whoever deploys a hub owns it, and laptops talk only to their hub.
+Murmur links a team's coding agents: Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Gemini CLI and Antigravity. Each person runs a small program on their laptop, and the team runs one hub. There's no central service: whoever deploys a hub owns it, and laptops talk only to their hub.
 
 ```
  laptop                                         hub (one or more instances)
@@ -25,9 +25,9 @@ Murmur links a team's coding agents: Claude Code, Codex, Cursor, OpenCode, Copil
 | `internal/protocol` | What crosses the WebSocket: frames, typed constants, the protocol version, addresses, `Clean` |
 | `internal/release` | Versions (semver), the release key and signature check, and `Repo`, where hubs look for new releases |
 | `internal/transport` | The hub's side of one WebSocket connection: read loop, writer, pings. The daemon keeps its own connection |
-| `internal/harness` | What murmur needs from an AI coding tool (a harness): the `Harness` interface, with the optional `Lister`, `Pusher`, `Reader` and `Asker`; hook events; a session's activity; the order-preserving editor for settings files |
+| `internal/harness` | What murmur needs from an AI coding tool (a harness): the `Harness` interface, with the optional `Lister`, `Pusher`, `Waker`, `Reader` and `Asker`; hook events; a session's activity; the order-preserving editor for settings files |
 | `internal/harness/claude` | Everything murmur reads or writes in Claude Code: session registry, transcripts, inbox socket, settings.json, hook payloads, the copies that answer questions by the way |
-| `internal/harness/hookish` | The harnesses whose hooks copied Claude Code's, one row of a table each: Codex, Cursor, Copilot CLI, Gemini CLI |
+| `internal/harness/hookish` | The harnesses whose hooks copied Claude Code's, one row of a table each: Codex, Cursor, Copilot CLI, Gemini CLI, Antigravity |
 | `internal/harness/opencode` | OpenCode, through a plugin (`plugin.js`, built into the binary) |
 | `internal/gitscan` | Repo, branch and changed files of a checkout, the size of its change and where it stands (base branch, rebase or merge, folder) |
 | `internal/ipc` | The local socket between the daemon and its clients: requests, replies, snapshots, and a client |
@@ -102,6 +102,7 @@ Each coding tool, a harness, is behind `harness.Harness`: connect and disconnect
 
 - **`Lister`**: the tool keeps a registry of its live sessions, which the daemon watches (Claude Code's `~/.claude/sessions`). Without one, the daemon learns each session from its hooks: the first names it (`codex-1`), a prompt or a tool call means it works, the end of a turn that it waits, and it goes when it ends, when its process does, or after 12 hours without a hook. A hook finds its tool's process by walking up past the shell that runs it. Sessions learned this way are kept in the history, so a restarted daemon knows them again.
 - **`Pusher`**: murmur can hand a running session a message (Claude Code's inbox, OpenCode's plugin). Without it, messages wait in a queue per session and leave with the answer to its next after-tool, stop or prompt hook. An idle agent gets them only when its person prompts it again; its sender is told.
+- **`Waker`**: murmur can start a turn in a session that waits for its person, once the session's agent has handed over the way in (Antigravity's agent API, whose address and token only a command the agent runs is given: `murmur attach`). The daemon asks for it at the end of a turn that left nothing queued, once in a process that runs the session and three times in a session at most. The messages still leave with the hooks' answers: the daemon queues one as before, starts a turn, and the hook before that turn's model call carries it. It wakes only a session whose last turn its model ended itself, with nothing it started still running. The way in stays in the daemon's memory; when it fails, or the turn it started never shows in the session's hooks, it is forgotten, and messages wait for the next prompt.
 - **`Reader`**: the tool's transcripts are worth reading for the title, pull requests, tool calls and context use (Claude Code), the size of the conversation in tokens, the first line of what the agent last said, which only its own person sees and never leaves the laptop, and where its turn stands for a question by the way (a tool call waiting for its result, a reply being written, a result being worked on), which shows nowhere. Without one, tool calls come from the tool's hooks, through one table of every tool's tool names.
 - **`Asker`**: the tool can answer a question by the way from a throwaway copy of a session, which the session never sees (Claude Code, which forks a conversation). Without one, the tool's agents can't be asked: their `btw` stays empty in the roster. They can still ask, with the `btw` tool. An `Asker` may also tell a session it doesn't copy (`CopyChecker`: Claude Code before 2.1.292, `claude.AskVersion`, the oldest a copy was checked with), which is then offered to nobody, its `btw` empty, while its person hears why (`murmur btw`, and the console from `cant_ask` in the snapshot); and remove what the copies of a daemon that stopped left behind (`CopySweeper`), as the daemon starts.
 

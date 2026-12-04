@@ -33,6 +33,11 @@ type session struct {
 	status  string
 	since   int64
 	sock    string
+	token   string    // the secret sock asks for, when the session's agent handed the two over (see harness.Waker)
+	woke    time.Time // when murmur last started a turn in it, until one of its hooks is heard
+	rested  bool      // its last turn ended as its model chose, with nothing still running: only then is it woken
+	asked   int       // the process in which murmur last asked its agent for the way in
+	asks    int       // how many times it asked, maxAsks at most
 	started string    // the process start time the harness records, to tell a reused pid apart
 	proc    string    // its process's start time as harness.StartTime read it when the daemon took the session in
 	hooked  bool      // learned from its hooks, for a harness that keeps no registry of its sessions
@@ -83,7 +88,7 @@ func (s *session) title() string {
 // listed is the session as its harness knows it, for the harness to push a message to.
 func (s *session) listed() harness.Session {
 	return harness.Session{Harness: s.harness, ID: s.id, PID: s.pid, Started: s.proc, Name: s.name, Cwd: s.cwd, Status: s.status,
-		App: s.app, Version: s.version, Socket: s.sock, Transcript: s.transcript}
+		App: s.app, Version: s.version, Socket: s.sock, Token: s.token, Transcript: s.transcript}
 }
 
 func (s *session) agent(withFiles bool) protocol.Agent {

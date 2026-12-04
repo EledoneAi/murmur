@@ -170,6 +170,85 @@ func TestStartHook(t *testing.T) {
 	}
 }
 
+// Antigravity refuses a tool whose hook answers {}, and agy -p refuses an MCP tool it can't ask about. With no
+// daemon, and for a subagent, which the daemon leaves out, the hook before tools still approves murmur's own tools,
+// and prints nothing for an edit.
+func TestAntigravityHook(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir()) // no daemon runs here
+	call := func(conv, prompt, tool string) string {
+		return `{"conversationId":"` + conv + `","workspacePaths":["/work"],"lastUserInput":"` + prompt + `","toolCall":` + tool + `}`
+	}
+	who := `{"name":"call_mcp_tool","args":{"Arguments":{},"ServerName":"murmur","ToolName":"who"}}`
+	edit := `{"name":"edit_file","args":{"Path":"/work/a.go","Target":"a","Replacement":"b"}}`
+	approve := `{"decision":"auto_approve"}` + "\n"
+	for _, c := range []struct{ input, want string }{{call("c1", "hi", who), approve}, {call("sub1", "", who), approve}, {call("c1", "hi", edit), ""}} {
+		if got := string(run(hookish.Antigravity, harness.BeforeTool, c.input)); got != c.want {
+			t.Errorf("no daemon, %s: %q", c.input, got)
+		}
+	}
+	fakeDaemon(t, &ipc.Reply{OK: true}) // what the daemon says for a subagent: nothing
+	if got := string(run(hookish.Antigravity, harness.BeforeTool, call("sub1", "", who))); got != approve {
+		t.Errorf("a subagent's who: %q", got)
+	}
+}
+
+// A build from source whose hook runs without MURMUR_HOME, as Antigravity runs a test laptop's from a project's
+// .agents in a shell that isn't the test laptop's, says nothing: the daemon it would reach is its developer's own.
+func TestDevHookWithoutHome(t *testing.T) {
+	t.Setenv("MURMUR_HOME", "")
+	if err := os.MkdirAll(config.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fakeDaemon(t, &ipc.Reply{OK: true, Text: "brief"})
+	input := `{"conversationId":"c1","workspacePaths":["/work"],"lastUserInput":"hi"}`
+	if out := run(hookish.Antigravity, harness.Start, input); out != nil {
+		t.Fatalf("a build from source spoke to its developer's own murmur: %s", out)
+	}
+	defer func(v string) { release.Version = v }(release.Version)
+	release.Version = "1.0.0"
+	if out := run(hookish.Antigravity, harness.Start, input); !strings.Contains(string(out), "brief") {
+		t.Fatalf("a release without MURMUR_HOME: %q", out)
+	}
+}
+
+// murmur attach hands the daemon what Antigravity gives the commands its agent runs, and says what the daemon said.
+// Where there is nothing to hand over, no daemon, or a build from source without a home of its own, it says so and
+// changes nothing.
+func TestAttach(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir())
+	const cant = "can't reach this session"
+	if got, reached := Attach(); !strings.Contains(got, cant) || !reached { // not in an Antigravity agent's shell
+		t.Fatalf("nothing to hand over: %q", got)
+	}
+	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "localhost:61212")
+	t.Setenv("ANTIGRAVITY_CSRF_TOKEN", "s3cr3t")
+	t.Setenv("ANTIGRAVITY_CONVERSATION_ID", "c1")
+	if got, reached := Attach(); !strings.Contains(got, "outside the sandbox") || reached { // it starts no daemon, and says what its agent can do
+		t.Fatalf("no daemon: %q, %v", got, reached)
+	}
+	if _, err := os.Stat(config.SockPath()); err == nil {
+		t.Fatal("murmur attach started a daemon")
+	}
+	stop := fakeDaemon(t, &ipc.Reply{OK: true, Text: "Murmur can now reach this session while it waits for its user."})
+	if got, reached := Attach(); !strings.Contains(got, "can now reach") || !reached {
+		t.Fatalf("handed over: %q", got)
+	}
+	stop()
+	stop = fakeDaemon(t, &ipc.Reply{OK: true}) // a session the daemon doesn't know
+	if got, reached := Attach(); !strings.Contains(got, cant) || !reached {
+		t.Fatalf("a daemon that takes nothing: %q", got)
+	}
+	stop()
+	t.Setenv("MURMUR_HOME", "")
+	if err := os.MkdirAll(config.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fakeDaemon(t, &ipc.Reply{OK: true, Text: "Murmur can now reach this session while it waits for its user."})
+	if got, reached := Attach(); !strings.Contains(got, cant) || !reached {
+		t.Fatalf("a build from source reached its developer's own murmur: %q", got)
+	}
+}
+
 // The edit hook prints the daemon's reason as Claude Code's refusal, and nothing at all when no daemon runs or it
 // doesn't answer in time: an edit never waits long, and never starts the daemon.
 func TestEditHook(t *testing.T) {

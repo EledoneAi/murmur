@@ -39,7 +39,8 @@ import (
 )
 
 // Harnesses are the AI coding tools murmur connects, in the order join sets them up.
-var Harnesses = []harness.Harness{claude.Claude{}, hookish.Codex, hookish.Cursor, opencode.OpenCode{}, hookish.Copilot, hookish.Gemini}
+var Harnesses = []harness.Harness{claude.Claude{}, hookish.Codex, hookish.Cursor, opencode.OpenCode{}, hookish.Copilot, hookish.Gemini,
+	hookish.Antigravity}
 
 // Harness is the harness called name, or nil.
 func Harness(name string) harness.Harness {
@@ -526,12 +527,48 @@ func Hook(name, event string) {
 	hook(Harness(name), event, os.Stdin, os.Stdout)
 }
 
+// Attach is what an agent runs as `murmur attach` when murmur asked it to at the end of a turn (see harness.Waker):
+// it hands the daemon the way to wake the session, which only a command the agent runs is given, and says what came
+// of it, and whether it could reach the daemon at all: a sandboxed shell can't, and its agent may then run the
+// command outside the sandbox. It starts no daemon, which would then run with the way in in its environment: a daemon
+// that isn't running has no message to hand over.
+func Attach() (said string, reached bool) {
+	said, reached = "Murmur can't reach this session while it waits for its user: its messages come with its next prompt.", true
+	defer func() { _ = recover() }()
+	if guardDev() != nil {
+		return said, true
+	}
+	for _, h := range Harnesses {
+		w, ok := h.(harness.Waker)
+		if !ok {
+			continue
+		}
+		ev, ok := w.Way()
+		if !ok {
+			continue
+		}
+		ev.PID = harness.Process(os.Getppid())
+		var r ipc.Reply
+		if err := ipc.CallRunning(ipc.Request{Op: "hook", Hook: &ev}, &r, 2*time.Second); err != nil {
+			return "Murmur's daemon can't be reached from this shell. If the shell is sandboxed, run the same command again outside the sandbox.", false
+		} else if r.Text != "" {
+			return r.Text, true
+		}
+	}
+	return said, true
+}
+
 // hook answers one hook on out. Whatever goes wrong inside it, the hook prints at most what the harness reads as no
 // objection, and exits 0: a harness may refuse a tool when its hook fails.
 func hook(h harness.Harness, event string, stdin io.Reader, out io.Writer) {
 	defer func() { _ = recover() }()
 	// a tool call's input and output come whole: a file written at once, a command's output, megabytes of it
 	data, _ := io.ReadAll(io.LimitReader(stdin, 64<<20))
+	if guardDev() != nil {
+		// a build from source whose hook got no MURMUR_HOME would report to its developer's own murmur. Antigravity
+		// runs a test laptop's hooks from a project's .agents, whatever shell started it.
+		return
+	}
 	var cursor struct {
 		Version string `json:"cursor_version"`
 	}

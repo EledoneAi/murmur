@@ -154,7 +154,11 @@ func (d *Daemon) serve(c net.Conn) {
 		b, _ := json.Marshal(term)
 		_ = enc.Encode(ipc.Reply{OK: true, Text: string(b)})
 	case "stop":
-		if req.Version != "" && req.Version != release.Version { // meant for a daemon that has gone since
+		// a stop that names a version comes from another version, which would run in this daemon's place: it is
+		// refused when it was meant for a daemon that has gone since, and by a build from source, which a release
+		// counts as older than itself. Antigravity, started in a test laptop's shell, runs the release's MCP server
+		// from its person's own settings.
+		if req.Version != "" && (req.Version != release.Version || release.Dev()) {
 			_ = enc.Encode(ipc.Reply{Err: "this daemon runs " + release.Version})
 			break
 		}
@@ -173,6 +177,31 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 	l, listed := setup.Harness(ev.Harness).(harness.Lister)
 	d.mu.Lock()
 	if ev.SessionID != "" && d.forks[ev.SessionID] { // a copy answering a question by the way: no session, and told nothing
+		d.mu.Unlock()
+		return "", ""
+	}
+	if ev.Kind == harness.Attach {
+		// the way to wake a session, from a command its agent ran: taken for a session the daemon knows, from the
+		// process that runs it, and kept in memory alone
+		s := d.sessions[key]
+		w, wakes := setup.Harness(ev.Harness).(harness.Waker)
+		ok := wakes && s != nil && s.hooked && ev.PID == s.pid
+		if ok { // and only a way in a message could use: murmur attach says so now, where the first message would find out
+			to := s.listed()
+			to.Socket, to.Token = ev.Socket, ev.Token
+			ok = w.Ready(to) == nil
+		}
+		if ok {
+			s.sock, s.token, s.woke = ev.Socket, ev.Token, time.Time{}
+		}
+		d.mu.Unlock()
+		if ok {
+			return "Murmur can now reach this session while it waits for its user.", ""
+		}
+		return "", ""
+	}
+	if ev.Sub && !listed && d.sessions[key] == nil {
+		// a subagent under a conversation of its own (Antigravity's), which isn't an agent: nothing to learn or tell it
 		d.mu.Unlock()
 		return "", ""
 	}
@@ -231,7 +260,10 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		return d.editCheck(ev), ""
 	case harness.AfterTool, harness.Stop, harness.Prompt:
 		if ev.Carries {
-			return d.take(key)
+			if text, token := d.take(key); text != "" || ev.Kind != harness.Stop {
+				return text, token
+			}
+			return d.askWay(key), "" // nothing waits for it: murmur asks to be let in, once
 		}
 	}
 	return "", ""

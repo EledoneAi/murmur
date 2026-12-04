@@ -109,6 +109,9 @@ type Daemon struct {
 	stopping   context.Context
 	stopCopies context.CancelFunc
 
+	// waker starts a turn in a session that waits for its person (harness.Waker's Wake). Tests leave it nil, which
+	// wakes none.
+	waker func(harness.Waker, harness.Session) error
 	// notify shows a desktop notification. Tests leave it nil, which shows none.
 	notify func(title, text string)
 	// notices are what senders hear when a session closes before it read their messages, sent once the daemon runs
@@ -162,6 +165,7 @@ func Run() error {
 	sweepCopies()
 	d := newDaemon(cfg.Handle)
 	d.me.Name, d.ln, d.team.Agreements, d.notify, d.reapply, d.lock = cfg.Name, ln, cfg.Agreements, desktop, setup.Reapply, lock
+	d.waker = harness.Waker.Wake
 	if cfg.BtwAnswers != ipc.BtwApprove {
 		d.btwAnswers = cfg.BtwAnswers
 	}
@@ -1425,13 +1429,13 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 		d.queueLocked(target, m)
 		d.handed[key] = true
 		d.appendHistory(histLine{Handed: key})
-		note := ""
-		if target.status != protocol.StatusBusy {
-			note = "waiting: " + m.To + " runs in " + titleOf(target.harness) + ", which takes messages only while its agent works; " +
-				"it gets this once its person prompts it again"
-		}
+		idle, tkey := target.status != protocol.StatusBusy, target.key()
 		d.mu.Unlock()
-		return true, note
+		if !idle || d.wake(tkey) {
+			return true, ""
+		}
+		return true, "waiting: " + m.To + " runs in " + titleOf(target.harness) + ", which takes messages only while its agent works; " +
+			"it gets this once its person prompts it again"
 	}
 	d.handed[key] = true // taken before the push: a copy arriving meanwhile isn't pushed again
 	d.mu.Unlock()

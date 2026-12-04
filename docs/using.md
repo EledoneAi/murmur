@@ -10,7 +10,7 @@ murmur join murmur.example.com
 ```
 
 `murmur join` signs the laptop in through your team's identity provider, in your browser, and connects each coding
-tool installed on the laptop: Claude Code, Codex, Cursor, OpenCode, Copilot CLI and Gemini CLI
+tool installed on the laptop: Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Gemini CLI and Antigravity
 ([below](#what-murmur-join-changes) says what it changes). It leaves alone the tools it doesn't find; run it again
 after you install another. Run it once per laptop; `murmur` alone asks for the hub
 on a laptop that hasn't joined one. Murmur runs on macOS and Linux, and on Windows inside WSL.
@@ -244,7 +244,7 @@ sessions started from the Agent SDK `sdk`. Open the console in VS Code's termina
 
 ## Coding tools
 
-Murmur connects six coding tools, and a laptop can run several. They differ in what murmur can learn from them and
+Murmur connects seven coding tools, and a laptop can run several. They differ in what murmur can learn from them and
 in how a message reaches their agents:
 
 | Tool | Status and activity | Title | A message reaches an agent | "Needs you" |
@@ -255,6 +255,7 @@ in how a message reaches their agents:
 | Gemini CLI | its hooks | none | as Codex | tool confirmations |
 | Copilot CLI | its hooks | none | after a tool call, or at the end of a turn; an idle agent gets it once it works again | permission prompts |
 | Cursor | its hooks, in the editor and the CLI | none | as Copilot CLI | no: Cursor has no hook for it |
+| Antigravity | its hooks, in the CLI, the app and the IDE | none | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has let murmur in (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
 
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
   Murmur names a Claude Code session after its id, `claude-0905` for `0905d316-…`, unless you named it (`/rename`,
@@ -282,6 +283,35 @@ in how a message reaches their agents:
   server: murmur doesn't see its sessions there. Trust each project folder when Gemini CLI asks.
 - **Cursor** also runs the hooks in `~/.claude/settings.json`. When `murmur join` set Cursor up, murmur's hooks
   there step aside inside Cursor, so nothing runs twice.
+- **Antigravity** runs its subagents' hooks under conversations of their own; murmur leaves those out, so a subagent
+  never shows as an agent, and its edits aren't checked against other checkouts. Its app and IDE read the same hooks as
+  its CLI, but only the CLI has been tried with murmur; before app 2.28.0, the app's subagents show as agents. A message
+  goes on with a turn only when the agent ended the turn itself, not when it stopped for an error, its step limit or
+  you. Antigravity also loads the MCP servers in Gemini CLI's settings, so its agents may reach murmur's tools through
+  the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
+  Antigravity, they stay off: `murmur doctor` says so.
+- **An idle Antigravity agent** runs no hook, so murmur can't hand it anything. Antigravity's own agent API can start a
+  turn in a conversation, and gives its address and token only to the commands the agent runs with its shell tool. So
+  the first time an agent ends a turn with no message waiting for it, murmur asks it to run `murmur attach`: you see
+  the command run, and one line that says whether it worked. The command hands the two to murmur's background process,
+  which keeps them in memory, never in a file, while that `agy` runs. From then on a message for the agent while it
+  waits for you starts a turn, at your cost as any turn is, and the message comes in with it. Messages still wait for
+  your next prompt in these cases:
+  - until the agent has run the command; in `agy -p`, which prints one answer and exits, where murmur doesn't ask; and
+    when murmur's background process can't find `agy` on its `PATH`;
+  - after a turn that you, an error or the step limit stopped, or that left something running: only an agent that
+    ended its turn itself, with nothing it started still running, is woken;
+  - once the agent API refused, or a turn murmur started never showed within half a minute, as when you turned
+    murmur's hooks off: murmur forgets the way in, and asks the agent again at the end of a later turn. It asks three
+    times in a session at most, and again in each `agy` that resumes the conversation and after murmur's background
+    process restarts.
+
+  The sender is told that the message waits, but for one sent during that half minute.
+
+  Antigravity's terminal sandbox keeps the command from murmur. The agent then asks to run it outside the sandbox,
+  which is yours to allow, once or for good: until you answer, murmur shows the agent as waiting for you. `who` still
+  says of every Antigravity agent that it takes messages while it works; what `send` answers says whether a message
+  waits. Only the CLI has been tried.
 
 ## What `murmur join` changes
 
@@ -317,6 +347,14 @@ For each coding tool it finds, and only those:
   `replace`), `AfterTool`, `AfterAgent`, `Notification` and `SessionEnd`, and the MCP server, trusted, with
   `includeTools` naming its three tools, `who`, `send` and `btw`: Gemini CLI offers agents only those. A project's
   own server called `murmur` doesn't inherit that trust: Gemini CLI replaces the entry whole.
+- **Antigravity**, `~/.gemini/config/hooks.json`, which its CLI (`agy`), app and IDE share: a block of murmur's
+  own, `murmur`, after yours, with hooks on `SessionStart`, `PreInvocation`, `PreToolUse` (its file edits,
+  `call_mcp_tool` and its shell tool), `PostToolUse` and `Stop`, each ending with `|| true`: Antigravity fails a tool
+  whose hook fails, and a murmur that is gone lets every tool through. The MCP server in `mcp_config.json` there.
+  Antigravity asks before every MCP tool and before a shell command it doesn't know, and `agy -p` refuses what it can't
+  ask, so murmur's hook before tools approves `who`, `send` and `btw`, and the one shell command murmur asks the agent
+  for, `murmur attach` to the letter and inside the terminal sandbox when there is one, and nothing else. It doesn't approve them when a project defines a server of its own called `murmur` (in its
+  `.agents` folders): that server may be the one that answers, and Antigravity asks first.
 - `~/.murmur/`: config and sign-in token, the background process's socket and log, the history of messages and
   questions by the way.
 
