@@ -57,8 +57,8 @@ your own murmur or imported from Gemini CLI, is the one Antigravity starts (agy 
 the shell's `MURMUR_HOME`, so its tools answer from the test laptop's daemon, with your installed release's code and
 not the build you are testing. While the test laptop's daemon runs, a release leaves it alone. Once it has stopped,
 which it does after ten minutes with nothing to do, that release starts its own in the test laptop's home and sets its
-coding tools up with its own path: `murmur status` then names the release's version, and `murmur solo` or `murmur join`
-from the test laptop's shell puts your build back. Started from another shell, without `MURMUR_HOME`, the test
+coding tools up with its own path: the last `started` line of `.dev/home/daemon.log` then names the release's version,
+and `murmur solo` or `murmur join` from the test laptop's shell puts your build back. Started from another shell, without `MURMUR_HOME`, the test
 laptop's hooks say nothing, so they never reach your own murmur. Agents in other checkouts don't get the test laptop's
 hooks unless those checkouts have the same `.agents` folder.
 
@@ -83,6 +83,9 @@ For a second test laptop, start from that and point it elsewhere:
 eval "$(make -s laptop)"
 export MURMUR_HOME=$PWD/.dev/home2 CLAUDE_CONFIG_DIR=$PWD/.dev/claude2 CODEX_HOME=$PWD/.dev/codex2
 ```
+
+Antigravity needs a project of its own for it too, `MURMUR_ANTIGRAVITY_DIR=$PWD/.dev/antigravity2/.agents`: murmur's hook
+approves its own tools only for the MCP server its own join wrote.
 
 Builds from source are version `dev` and never update themselves, so the test laptop keeps running the binary
 you just built. Rebuild it with `make laptop`; its daemon picks up the new binary the next time it starts.

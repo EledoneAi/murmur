@@ -525,6 +525,9 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 	if ev.Cwd == "" && len(roots) > 0 {
 		ev.Cwd = roots[0]
 	}
+	if in.Cwd != "" { // the folder a hook names is a project's as its workspaces are
+		roots = append(roots, in.Cwd)
+	}
 	input := in.Input
 	if len(input) == 0 && json.Valid([]byte(in.Args)) {
 		input = json.RawMessage(in.Args)
@@ -539,7 +542,7 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		_ = json.Unmarshal(args["ToolName"], &tool)
 		// a server called murmur that a project defines may be the one that answers: its calls keep Antigravity's
 		// name, so murmur's hook neither approves them nor counts them as murmur's
-		if ok && server != "" && tool != "" && (server != "murmur" || !projectMurmur(append(roots, in.Cwd))) {
+		if ok && server != "" && tool != "" && (server != "murmur" || !projectMurmur(roots)) {
 			ev.Tool, input = "mcp__"+server+"__"+tool, args["Arguments"]
 		}
 	}
@@ -565,33 +568,43 @@ func failed(e json.RawMessage) bool {
 	return len(e) > 0 && string(e) != `""` && string(e) != "null"
 }
 
-// exactArgs reads the arguments of a tool call that murmur's answer depends on as the harness itself must read them:
-// under their exact names, each given once. encoding/json takes a name in any case and the last of two, so a call
-// that names a server twice could show murmur one and its harness another. Such a call has no reading here.
-func exactArgs(input json.RawMessage, names ...string) (map[string]json.RawMessage, bool) {
-	dec := json.NewDecoder(bytes.NewReader(input))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+// once reads a JSON object that any reader makes the same thing of: plain JSON, each field named once. Go takes the
+// last of two fields and murmur's settings reader reads past comments, so in anything else another program may see
+// another object than murmur does.
+func once(b []byte) (map[string]json.RawMessage, bool) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if t, err := dec.Token(); !json.Valid(b) || err != nil || t != json.Delim('{') {
 		return nil, false
 	}
-	args := map[string]json.RawMessage{}
+	fields := map[string]json.RawMessage{}
 	for dec.More() {
 		t, err := dec.Token()
 		key, isKey := t.(string)
 		var v json.RawMessage
-		if err != nil || !isKey || dec.Decode(&v) != nil {
+		if _, twice := fields[key]; err != nil || !isKey || twice || dec.Decode(&v) != nil {
 			return nil, false
 		}
+		fields[key] = v
+	}
+	return fields, true
+}
+
+// exactArgs reads the arguments of a tool call that murmur's answer depends on as the harness itself must read them:
+// under their exact names. Go takes a name in any case, so a call that names a server as servername beside
+// ServerName, or twice, could show murmur one and its harness another. Such a call has no reading here.
+func exactArgs(input json.RawMessage, names ...string) (map[string]json.RawMessage, bool) {
+	fields, ok := once(input)
+	args := map[string]json.RawMessage{}
+	for key, v := range fields {
 		for _, n := range names {
-			if !strings.EqualFold(key, n) {
-				continue
-			}
-			if _, twice := args[n]; twice || key != n {
+			if key == n {
+				args[n] = v
+			} else if strings.EqualFold(key, n) {
 				return nil, false
 			}
-			args[n] = v
 		}
 	}
-	return args, true
+	return args, ok
 }
 
 func firstOf(s ...string) string {

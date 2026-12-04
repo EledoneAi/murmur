@@ -1,8 +1,10 @@
 package hookish
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,49 +177,61 @@ func projectMurmur(roots []string) bool {
 
 // theirs says whether an MCP config file defines a server called murmur that isn't murmur's own as join writes it:
 // the murmur binary self as an MCP server, by its full path, with no setting but this murmur's own home. Anything
-// else may be another program, or this one sent to another daemon or hub. So may a file that is there and can't be
-// read, and one that names its servers in another spelling.
+// else may be another program, or this one sent to another daemon or hub. So may a file murmur can't be sure to read
+// as Antigravity does: one that isn't plain JSON, that names a field twice or its servers in another spelling.
 func theirs(file, self string) bool {
-	o, _, err := harness.ReadObject(file)
-	if err != nil {
+	b, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) || err == nil && len(bytes.TrimSpace(b)) == 0 {
+		return false // none, or the blank file Antigravity creates
+	}
+	top, ok := once(b)
+	if err != nil || !ok {
 		return true
 	}
-	var top map[string]json.RawMessage
-	_ = json.Unmarshal(o.Bytes(), &top)
 	for k := range top {
 		if k != "mcpServers" && strings.EqualFold(strings.ReplaceAll(k, "_", ""), "mcpServers") {
 			return true
 		}
 	}
-	server := o.Sub("mcpServers").Get("murmur")
-	if server == nil {
+	if top["mcpServers"] == nil {
 		return false
 	}
-	var keys map[string]json.RawMessage
-	var e struct {
-		Command string
-		Args    []string
-		Env     map[string]string
-	}
-	if json.Unmarshal(server, &keys) != nil || json.Unmarshal(server, &e) != nil {
+	servers, ok := once(top["mcpServers"])
+	if !ok {
 		return true
 	}
-	for k := range keys {
+	server, defined := servers["murmur"]
+	if !defined {
+		return false
+	}
+	entry, ok := once(server)
+	var command string
+	var args []string
+	if !ok || json.Unmarshal(entry["command"], &command) != nil || json.Unmarshal(entry["args"], &args) != nil {
+		return true
+	}
+	env := map[string]json.RawMessage{}
+	if entry["env"] != nil {
+		if env, ok = once(entry["env"]); !ok {
+			return true
+		}
+	}
+	for k, v := range env {
+		if home := ""; k != "MURMUR_HOME" || json.Unmarshal(v, &home) != nil || home != config.Dir() {
+			return true
+		}
+	}
+	for k := range entry {
 		if k != "command" && k != "args" && k != "env" {
 			return true
 		}
 	}
-	for k, v := range e.Env {
-		if k != "MURMUR_HOME" || v != config.Dir() {
-			return true
-		}
-	}
-	if len(e.Args) == 0 || e.Args[0] != "mcp" || !filepath.IsAbs(e.Command) {
+	if len(args) == 0 || args[0] != "mcp" || !filepath.IsAbs(command) {
 		return true
 	}
-	a, err1 := os.Stat(e.Command)
-	b, err2 := os.Stat(self)
-	return err1 != nil || err2 != nil || !os.SameFile(a, b)
+	a, err1 := os.Stat(command)
+	c, err2 := os.Stat(self)
+	return err1 != nil || err2 != nil || !os.SameFile(a, c)
 }
 
 // Copilot CLI: a hooks file of murmur's own in ~/.copilot/hooks. Its PascalCase events take Claude Code's input and

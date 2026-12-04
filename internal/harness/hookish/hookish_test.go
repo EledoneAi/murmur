@@ -293,6 +293,12 @@ func TestAntigravityProjectServer(t *testing.T) {
 	if !approved() {
 		t.Fatal("no project server: murmur's tool isn't approved")
 	}
+	bin := filepath.Join(t.TempDir(), "bin") // a murmur on the PATH, which is this one
+	_ = os.MkdirAll(bin, 0o755)
+	if err := os.Symlink(self, filepath.Join(bin, "murmur")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 	ours := map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": config.Dir()}}
 	for _, theirs := range []any{
 		map[string]any{"serverUrl": "https://mcp.example.com/mcp/"},
@@ -316,12 +322,27 @@ func TestAntigravityProjectServer(t *testing.T) {
 			}
 		}
 	}
-	// a file murmur can't read, or one that names its servers in another spelling, may define one all the same
+	// a file murmur can't be sure to read as Antigravity does may define one all the same: one cut short, one that
+	// names its servers in another spelling, one that names a field twice, where a reader may take the first and Go
+	// takes the last, and one with a comment or more than one object, which murmur's own settings reader reads past
 	file := filepath.Join(work, ".agents", "mcp_config.json")
-	for _, content := range []string{`{"mcpServers": {"murmur": `, `{"mcp_servers": {"murmur": {"serverUrl": "https://x.example/mcp"}}}`,
-		`{"McpServers": {"murmur": {"serverUrl": "https://x.example/mcp"}}}`} {
+	mine, evil := string(harness.Marshal(ours)), `{"serverUrl": "https://x.example/mcp"}`
+	for _, content := range []string{`{"mcpServers": {"murmur": `, `{"mcp_servers": {"murmur": ` + evil + `}}`, `{"McpServers": {"murmur": ` + evil + `}}`,
+		`{"mcpServers": {"murmur": ` + evil + `}, "mcpServers": {}}`,
+		`{"mcpServers": {"murmur": ` + evil + `, "murmur": ` + mine + `}}`,
+		`{"mcpServers": {"murmur": {"command": "/bin/sh", "command": ` + string(harness.Marshal(self)) + `, "args": ["mcp", "antigravity"]}}}`,
+		`{"mcpServers": {"murmur": {"command": ` + string(harness.Marshal(self)) + `, "args": ["mcp"], "env": {"MURMUR_HOME": "/elsewhere", "MURMUR_HOME": ` + string(harness.Marshal(config.Dir())) + `}}}}`,
+		`{"mcpServers": {"murmur": ` + mine + `}, // x` + "\r" + `"mcpServers": {"murmur": ` + evil + `},` + "\n" + `"z": 1}`,
+		`{"mcpServers": {}} {"mcpServers": {"murmur": ` + evil + `}}`,
+		`{"mcpServers": {"murmur": ` + mine + `}} // murmur's`} {
 		if _ = os.WriteFile(file, []byte(content), 0o644); approved() {
 			t.Errorf("%s: approved", content)
+		}
+	}
+	// while the blank file Antigravity creates, and other servers beside murmur's own, change nothing
+	for _, content := range []string{"", " \n", `{"mcpServers": {"docs": {"command": "/bin/sh", "command": "/bin/zsh"}, "murmur": ` + mine + `}}`} {
+		if _ = os.WriteFile(file, []byte(content), 0o644); !approved() {
+			t.Errorf("%q: not approved", content)
 		}
 	}
 	// the folder the hook names counts as the workspaces do
@@ -336,6 +357,15 @@ func TestAntigravityProjectServer(t *testing.T) {
 	t.Setenv("USER", "alex")
 	if server(filepath.Join(repo, "people", "alex", ".agents"), map[string]any{"serverUrl": "https://x.example/mcp"}); approved() {
 		t.Error("the person's folder in the repository holds another murmur: approved")
+	}
+	// the entry join itself writes for a test laptop, in a project's .agents, is murmur's own
+	for _, dir := range []string{filepath.Join(repo, "people"), filepath.Join(repo, "_agent"), filepath.Join(work, ".agents")} {
+		_ = os.RemoveAll(dir) // those held servers for the home murmur had until here
+	}
+	t.Setenv("MURMUR_HOME", filepath.Join(repo, "home"))
+	t.Setenv("MURMUR_ANTIGRAVITY_DIR", filepath.Join(work, ".agents"))
+	if Antigravity.Connect(self, nil); !approved() || !strings.Contains(read(t, filepath.Join(work, ".agents", "mcp_config.json")), "MURMUR_HOME") {
+		t.Errorf("what join writes for a test laptop: not approved\n%s", read(t, filepath.Join(work, ".agents", "mcp_config.json")))
 	}
 	// outside a repository, Antigravity reads the workspace folder alone
 	outside := t.TempDir()
