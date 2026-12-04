@@ -85,7 +85,7 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 	if ev.Version != "" {
 		s.version = ev.Version
 	}
-	if ev.Socket != "" {
+	if ev.Socket != "" && s.token == "" { // a way in is replaced whole, by the command that hands one over
 		s.sock = ev.Socket
 	}
 	status := s.status

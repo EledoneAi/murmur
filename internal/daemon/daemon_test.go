@@ -1124,7 +1124,8 @@ func TestWakeAnIdleSession(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	path := bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	t.Setenv("PATH", path)
 	sleeper := exec.Command("sleep", "60") // another process, whose arguments are its own
 	if err := sleeper.Start(); err != nil {
 		t.Skip(err)
@@ -1237,13 +1238,13 @@ func TestWakeAnIdleSession(t *testing.T) {
 	if hook(harness.Attach, way) != "" || c1().token != "" {
 		t.Fatal("a way in for a daemon that can't run agy")
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", path)
 	if got := hook(harness.Attach, way); !strings.Contains(got, "can now reach") || c1().status != protocol.StatusIdle {
 		t.Fatalf("its own process: %q, %s", got, c1().status)
 	}
 
-	// a session at work is left to its hooks
-	if got := hook(harness.Prompt, harness.Event{}); !strings.Contains(got, "ping m1") {
+	// a session at work is left to its hooks, none of which moves the port its token goes to
+	if got := hook(harness.Prompt, harness.Event{Socket: "localhost:9999"}); !strings.Contains(got, "ping m1") || c1().sock != way.Socket {
 		t.Fatalf("with its person's prompt: %q", got)
 	}
 	if note := send("m2"); note != "" || len(woke) != 0 {
