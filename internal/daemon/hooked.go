@@ -2,14 +2,17 @@ package daemon
 
 import (
 	"fmt"
+	"log"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/EledoneAi/murmur/v2/internal/config"
 	"github.com/EledoneAi/murmur/v2/internal/harness"
 	"github.com/EledoneAi/murmur/v2/internal/ipc"
 	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v2/internal/setup"
 )
 
 // Most harnesses keep no registry of live sessions, and murmur can't hand their sessions a message while they run.
@@ -61,7 +64,7 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 			d.names[key] = s.name
 		}
 	}
-	s.heard = time.Now()
+	s.heard, s.woke = time.Now(), time.Time{}
 	if ev.Title != "" {
 		s.act.Title = ev.Title
 	}
@@ -69,6 +72,9 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 	if moved {
 		s.pid, s.started = ev.PID, harness.StartTime(ev.PID) // the same conversation, resumed in another process
 		s.proc = s.started
+		if s.asked = false; s.token != "" { // the way to wake it was the other process's
+			s.sock, s.token = "", ""
+		}
 	}
 	if ev.Cwd != "" && ev.Cwd != s.cwd {
 		s.cwd, moved = ev.Cwd, true
@@ -157,6 +163,63 @@ func (d *Daemon) restoreLocked(sessions map[string]hookedSession) {
 		d.sessions[key] = s
 		d.gitLocked(s)
 	}
+}
+
+// askWay is what murmur says at the end of a turn to a session it can't wake: how its agent hands the way in over
+// (see harness.Waker). It asks once in each process that runs the session, whatever comes of it, and never a session
+// that messages wait for, which gets those.
+func (d *Daemon) askWay(key string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	s := d.sessions[key]
+	if s == nil || !s.hooked || s.asked || s.token != "" || d.waker == nil {
+		return ""
+	}
+	w, ok := setup.Harness(s.harness).(harness.Waker)
+	if !ok {
+		return ""
+	}
+	s.asked = true
+	return w.WakeHint(s.listed(), config.Exe())
+}
+
+// wokeFor is how long a turn murmur started in a session may take to show in its hooks: until then another message
+// for the session starts no second one.
+const wokeFor = 30 * time.Second
+
+// wake starts a turn in a session that waits for its person, when its agent handed murmur the way in (see
+// harness.Waker): the hook before the turn's model call then carries what waits for the session. It says whether a
+// turn is on its way. A way in that fails is forgotten, and the session's messages wait for its person's next prompt.
+func (d *Daemon) wake(key string) bool {
+	d.mu.Lock()
+	s := d.sessions[key]
+	if s == nil || s.token == "" || s.status == protocol.StatusBusy || d.waker == nil {
+		d.mu.Unlock()
+		return false
+	}
+	w, ok := setup.Harness(s.harness).(harness.Waker)
+	if !ok {
+		d.mu.Unlock()
+		return false
+	}
+	if time.Since(s.woke) < wokeFor {
+		d.mu.Unlock()
+		return true
+	}
+	s.woke = time.Now()
+	to, run := s.listed(), d.waker
+	d.mu.Unlock()
+	err := run(w, to)
+	if err == nil {
+		return true
+	}
+	log.Printf("could not wake %s, whose messages now wait for its next prompt: %v", to.Name, err)
+	d.mu.Lock()
+	if s := d.sessions[key]; s != nil && s.token == to.Token {
+		s.sock, s.token, s.woke = "", "", time.Time{}
+	}
+	d.mu.Unlock()
+	return false
 }
 
 // queueLocked keeps a message for a session murmur can't push to.

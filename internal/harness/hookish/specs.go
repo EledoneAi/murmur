@@ -110,19 +110,20 @@ func geminiTrust(s *Spec) []protocol.Check {
 var Antigravity = &Spec{
 	name: "antigravity", title: "Antigravity", command: "agy", dirVar: "MURMUR_ANTIGRAVITY_DIR",
 	dir: homeDir("MURMUR_ANTIGRAVITY_DIR", filepath.Join(".gemini", "config")), hooksFile: "hooks.json",
-	layout: named, timeoutUnit: 1, dialect: antigravityStyle, failsTools: true,
+	layout: named, timeoutUnit: 1, dialect: antigravityStyle, failsTools: true, wakes: true,
 	hooks: []hook{
 		{event: "SessionStart", kind: harness.Start, carries: true},
 		{event: "PreInvocation", kind: harness.Prompt, carries: true},
-		// its edits in the CLI and in the app and IDE, and MCP tools, which it calls through call_mcp_tool
+		// its edits in the CLI and in the app and IDE, MCP tools, which it calls through call_mcp_tool, and shell
+		// commands, for murmur attach (see wake.go)
 		{event: "PreToolUse", kind: harness.BeforeTool,
-			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool"},
+			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool|run_command"},
 		{event: "PostToolUse", kind: harness.AfterTool},
 		{event: "Stop", kind: harness.Stop, carries: true},
 	},
 	mcpFile:    "mcp_config.json",
 	mcpEntry:   func(exe string) map[string]any { return mcpArgs(exe, "antigravity") },
-	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw"},
+	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw", attachTool},
 	minVersion: "1.4.7", // Stop hooks that run (1.1.10), lastUserInput, which tells a subagent's hooks apart (1.4.7)
 }
 

@@ -41,6 +41,7 @@ type Spec struct {
 	sessionVar  string
 	apart       bool     // its MCP servers run in another process than its sessions
 	failsTools  bool     // a hook that fails fails its tool: murmur's end with || true, so a murmur that is gone lets tools through
+	wakes       bool     // its agent can hand murmur the way to wake its session while it waits (see wake.go)
 	allowTools  []string // murmur's tools as the harness names them, which its before-tool hook lets through
 	minVersion  string   // the oldest version whose hooks do what murmur needs
 	note        string   // what join tells its person to do once
@@ -534,6 +535,9 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 	}
 	if len(input) == 0 {
 		input = in.ToolCall.Args
+	}
+	if s.wakes && kind == harness.BeforeTool && ev.Tool == "run_command" && attaches(input, config.Exe()) {
+		ev.Tool = attachTool
 	}
 	if ev.Tool == "call_mcp_tool" { // Antigravity calls every MCP tool through this one: murmur names it as Claude Code does
 		var server, tool string

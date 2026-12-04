@@ -180,6 +180,20 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		d.mu.Unlock()
 		return "", ""
 	}
+	if ev.Kind == harness.Attach {
+		// the way to wake a session, from a command its agent ran: taken for a session the daemon knows, from the
+		// process that runs it, and kept in memory alone
+		s := d.sessions[key]
+		ok := s != nil && s.hooked && ev.PID == s.pid && ev.Socket != "" && ev.Token != ""
+		if ok {
+			s.sock, s.token, s.woke = ev.Socket, ev.Token, time.Time{}
+		}
+		d.mu.Unlock()
+		if ok {
+			return "Murmur can now reach this session while it waits for its user.", ""
+		}
+		return "", ""
+	}
 	if ev.Sub && !listed && d.sessions[key] == nil {
 		// a subagent under a conversation of its own (Antigravity's), which isn't an agent: nothing to learn or tell it
 		d.mu.Unlock()
@@ -240,7 +254,10 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		return d.editCheck(ev), ""
 	case harness.AfterTool, harness.Stop, harness.Prompt:
 		if ev.Carries {
-			return d.take(key)
+			if text, token := d.take(key); text != "" || ev.Kind != harness.Stop {
+				return text, token
+			}
+			return d.askWay(key), "" // nothing waits for it: murmur asks to be let in, once
 		}
 	}
 	return "", ""

@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -1096,6 +1098,128 @@ func TestHookedSessions(t *testing.T) {
 	}
 	if hook(harness.Start, "t3", nil); agent("t3").name != "codex-2" {
 		t.Fatalf("a new session after codex-2 ended: %s", agent("t3").name)
+	}
+}
+
+// Antigravity's agent hands murmur the way to wake its session, which murmur asks for at the end of a turn, once in
+// each process that runs the session: a message for it while it waits for its person then starts a turn, whose hook
+// carries the message. The way in comes only from the process that runs the session, stays out of the history, and
+// goes with that process. A session at work is left to its hooks, a second message starts no second turn, and a way
+// in that fails is forgotten.
+func TestWakeAnIdleSession(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("MURMUR_HOME", home)
+	d := newDaemon("alice")
+	d.out, d.state = make(chan protocol.Frame, 64), "online"
+	d.loadHistory()
+	defer d.hist.Close()
+	var woke []harness.Session
+	var fails error
+	d.waker = func(_ harness.Waker, s harness.Session) error {
+		woke = append(woke, s)
+		return fails
+	}
+	pid := os.Getpid()
+	hook := func(kind string, ev harness.Event) string {
+		ev.Kind, ev.Harness, ev.Carries = kind, "antigravity", kind == harness.Start || kind == harness.Prompt || kind == harness.Stop
+		if ev.SessionID == "" {
+			ev.SessionID = "c1"
+		}
+		if ev.PID == 0 {
+			ev.PID = pid
+		}
+		text, token := d.onHook(ev)
+		if token != "" {
+			d.settle(token, true)
+		}
+		return text
+	}
+	agent := func(id string) *session {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.sessions["antigravity/"+id]
+	}
+	send := func(id string) string {
+		ok, note := d.handOver(protocol.Msg{ID: id, From: "bob/b1", To: "alice/antigravity-1", Text: "ping " + id}, "antigravity-1")
+		if !ok {
+			t.Fatalf("%s wasn't taken: %s", id, note)
+		}
+		return note
+	}
+	const waits = "once its person prompts it again"
+	way := harness.Event{Socket: "localhost:61212", Token: "s3cr3t-way-in"}
+
+	if got := hook(harness.Start, harness.Event{}); strings.Contains(got, " attach") {
+		t.Fatalf("the brief, which is data to the agent, asks for it: %q", got)
+	}
+	hook(harness.Prompt, harness.Event{})
+	if got := hook(harness.Stop, harness.Event{}); !strings.Contains(got, " attach") || agent("c1").status != protocol.StatusIdle {
+		t.Fatalf("at the end of its first turn: %q, %s", got, agent("c1").status)
+	}
+	hook(harness.Prompt, harness.Event{}) // it goes on, and whatever it did with that, murmur asks no more
+	if got := hook(harness.Stop, harness.Event{}); got != "" {
+		t.Fatalf("asked twice: %q", got)
+	}
+	if note := send("m1"); !strings.Contains(note, waits) || len(woke) != 0 {
+		t.Fatalf("before its agent handed anything over: %q, woke %d", note, len(woke))
+	}
+	other := way
+	other.PID = 1
+	if got := hook(harness.Attach, other); got != "" || agent("c1").token != "" {
+		t.Fatalf("a way in from another process: %q", got)
+	}
+	unknown := way
+	unknown.SessionID = "sub1"
+	if hook(harness.Attach, unknown); agent("sub1") != nil {
+		t.Fatal("a conversation the daemon doesn't know became a session")
+	}
+	if got := hook(harness.Attach, way); !strings.Contains(got, "can now reach") || agent("c1").status != protocol.StatusIdle {
+		t.Fatalf("its own process: %q, %s", got, agent("c1").status)
+	}
+
+	if got := hook(harness.Prompt, harness.Event{}); !strings.Contains(got, "ping m1") {
+		t.Fatalf("with its person's prompt: %q", got)
+	}
+	if note := send("m2"); note != "" || len(woke) != 0 { // at work: its hooks carry it
+		t.Fatalf("to a session at work: %q, woke %d", note, len(woke))
+	}
+	hook(harness.Stop, harness.Event{}) // carries m2: the agent goes on
+	hook(harness.Stop, harness.Event{})
+	if note := send("m3"); note != "" || len(woke) != 1 || woke[0].ID != "c1" || woke[0].Socket != way.Socket || woke[0].Token != way.Token {
+		t.Fatalf("to a session that waits: %q, woke %+v", note, woke)
+	}
+	if note := send("m4"); note != "" || len(woke) != 1 { // the turn murmur started hasn't shown yet
+		t.Fatalf("a second message: %q, woke %d", note, len(woke))
+	}
+	if got := hook(harness.Prompt, harness.Event{}); !strings.Contains(got, "ping m3") || !strings.Contains(got, "ping m4") {
+		t.Fatalf("the turn murmur started: %q", got)
+	}
+	hook(harness.Stop, harness.Event{})
+	if note := send("m5"); note != "" || len(woke) != 2 { // that turn is over: the next message starts another
+		t.Fatalf("after that turn: %q, woke %d", note, len(woke))
+	}
+	hook(harness.Prompt, harness.Event{})
+	hook(harness.Stop, harness.Event{})
+
+	fails = errors.New("unauthenticated")
+	if note := send("m6"); !strings.Contains(note, waits) || len(woke) != 3 || agent("c1").token != "" {
+		t.Fatalf("a way in that fails: %q, woke %d", note, len(woke))
+	}
+	if note := send("m7"); !strings.Contains(note, waits) || len(woke) != 3 {
+		t.Fatalf("once it is forgotten: %q, woke %d", note, len(woke))
+	}
+	fails = nil
+	hook(harness.Attach, way)
+	hook(harness.Prompt, harness.Event{PID: os.Getppid()}) // the same conversation, resumed in another process
+	if a := agent("c1"); a.pid != os.Getppid() || a.token != "" || a.sock != "" {
+		t.Fatalf("the way in outlived its process: %+v", a)
+	}
+	if got := hook(harness.Stop, harness.Event{PID: os.Getppid()}); !strings.Contains(got, " attach") {
+		t.Fatalf("that process isn't asked for its own: %q", got)
+	}
+	d.hist.Close()
+	if b, _ := os.ReadFile(filepath.Join(home, "history.jsonl")); len(b) == 0 || bytes.Contains(b, []byte(way.Token)) || bytes.Contains(b, []byte(way.Socket)) {
+		t.Fatalf("the history holds the way in, or nothing: %d bytes", len(b))
 	}
 }
 

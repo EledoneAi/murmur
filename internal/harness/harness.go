@@ -61,6 +61,21 @@ type Pusher interface {
 	Push(s Session, text string) error
 }
 
+// Waker is a harness whose session murmur can start a turn in while it waits for its person, once the session's agent
+// has handed over the way in: Antigravity's agent API, whose address and token only a command its agent runs is given.
+// The messages themselves still leave with its hooks' answers, which the turn it starts runs. A harness of the same
+// type that has no such way in says so with an empty WakeHint. The daemon asks at the end of a turn, the one
+// answer of a hook an agent acts on: what a session is told as it starts is data to it.
+type Waker interface {
+	// WakeHint tells the agent of s how to hand the way in over, with exe as murmur, or is "" for a session that
+	// can't be woken: one that runs a single prompt and exits has nobody to wait for.
+	WakeHint(s Session, exe string) string
+	// Way reads the way in from the environment of that command, as the event the daemon takes it from.
+	Way() (Event, bool)
+	// Wake starts a turn in s, with its Socket and Token.
+	Wake(s Session) error
+}
+
 // Apart is a harness whose MCP servers run in another process than its sessions (Cursor's), so the daemon can't tell
 // from the process which session one speaks for. When no session matches, it takes the harness's agent at work.
 type Apart interface {
@@ -136,6 +151,7 @@ const (
 	Stop       = "stop"        // its turn ended: it waits for its person
 	Needs      = "needs"       // it waits for its person's approval or answer
 	End        = "end"         // the session closed
+	Attach     = "attach"      // its agent hands over the way to wake it while it waits for its person (see Waker)
 )
 
 // Event is one hook call, as the hook's process reads it and hands it to the daemon.
@@ -147,6 +163,7 @@ type Event struct {
 	Cwd        string            `json:"cwd,omitempty"`
 	Transcript string            `json:"transcript,omitempty"`
 	Socket     string            `json:"socket,omitempty"` // where murmur pushes messages to the session, if the harness has one
+	Token      string            `json:"token,omitempty"`  // the secret Socket asks for, on attach: kept in memory, never written
 	Term       map[string]string `json:"term,omitempty"`   // where the session runs, on start
 	Tool       string            `json:"tool,omitempty"`   // the harness's name for the tool, on before-tool and after-tool
 	Call       *Call             `json:"call,omitempty"`   // the tool call, in murmur's words
@@ -190,6 +207,7 @@ type Session struct {
 	App        string // where it runs, when that isn't a terminal (vscode, desktop, sdk)
 	Version    string // the harness's version
 	Socket     string
+	Token      string // the secret Socket asks for, when the session's agent handed one over (see Waker)
 	Transcript string
 }
 
