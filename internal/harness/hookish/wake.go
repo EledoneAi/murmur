@@ -15,14 +15,21 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/harness"
 )
 
-// Antigravity runs its hooks only while its agent works, so a session that waits for its person hears nothing. Its
-// agent API can start a turn in a conversation (agentapi send-message), and asks for the address and the token of the
-// process that runs it. Antigravity gives those to the commands its agent runs with its shell tool, and to nothing
-// else: not to its hooks, its MCP servers or its person's ! commands (agy 1.5.24). So murmur asks the agent, at the
-// end of a turn, to run murmur attach once. That command hands the two to the daemon, which keeps them in memory
-// while the session's process runs. A message for the session then starts a turn, and the hook before its model call
-// carries the message as it carries every other. When anything in this fails, messages wait for the person's next
-// prompt, as they did before.
+// Antigravity runs its hooks only while its agent works, so a session that waits for its person hears nothing. It
+// starts a turn when a tool its agent left running in the background ends. So murmur's MCP server has a wait tool,
+// which join marks as one that runs in the background; at the end of a turn murmur asks the agent to call it; the
+// daemon holds the call, and lets it go when a message comes for the session while it waits. The hook before the
+// turn's model call then carries the message, as it carries every other. No token changes hands and nothing leaves
+// Antigravity's terminal sandbox.
+//
+// Antigravity's agent API starts a turn too (agentapi send-message), with the address and the token of the process
+// that runs the conversation, which it gives only to the commands its agent runs with its shell tool. murmur attach
+// hands those to the daemon. murmur asked agents to run it, in 2.5.0, and stopped: with the terminal sandbox on the
+// command can't reach the daemon, and Antigravity's default model won't run it outside on a hook's word, which is the
+// model's to refuse. A person can still ask their agent for it; the daemon uses a way in it was handed first.
+
+// WaitTool is murmur's MCP tool an Antigravity agent leaves running in the background.
+const WaitTool = "wait"
 
 // attachTool is what the hook before tools calls the agent's run of murmur attach, which it approves as it approves
 // murmur's own MCP tools: Antigravity asks before a shell command it doesn't know.
@@ -69,8 +76,8 @@ func (s *Spec) Ready(to harness.Session) error {
 // argsOf reads a process's arguments; tests replace it.
 var argsOf = harness.Args
 
-func (s *Spec) WakeHint(to harness.Session, exe string) string {
-	if _, err := exec.LookPath(s.command); !s.wakes || err != nil { // without agy the daemon could do nothing with the way in
+func (s *Spec) WakeHint(to harness.Session) string {
+	if !s.wakes {
 		return ""
 	}
 	for _, a := range argsOf(to.PID) { // agy -p prints one answer and exits: nobody waits there, and a script reads what it prints
@@ -78,10 +85,9 @@ func (s *Spec) WakeHint(to harness.Session, exe string) string {
 			return ""
 		}
 	}
-	return "Murmur, before you stop: run this command once with your shell tool, exactly as written: " + attachCommand(exe) + "\n" +
-		"It hands murmur, on this laptop only, the address and token of this session's agent API, so that a message " +
-		"for you can start a turn while you wait for your user. Then end your turn with one short line that says " +
-		"whether it worked."
+	return "Murmur, before you stop: call the " + WaitTool + " tool of the murmur MCP server once. It runs in the background, " +
+		"so that a message from a teammate's agent can reach you while you wait for your user. Do not wait for its " +
+		"result: end your turn with one short line that says whether the call started."
 }
 
 func (s *Spec) Way() (harness.Event, bool) {

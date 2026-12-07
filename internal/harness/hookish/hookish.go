@@ -518,8 +518,9 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		if in.RootID != "" {
 			ev.Sub = in.RootID != in.ConversationID
 		}
-		if kind == harness.Stop && (!normalEnds[strings.ToLower(in.Ended)] || !in.FullyIdle || failed(in.Error)) {
-			ev.Carries = false
+		if kind == harness.Stop {
+			ev.Rested = normalEnds[strings.ToLower(in.Ended)] && !failed(in.Error)
+			ev.Carries = ev.Rested && in.FullyIdle
 		}
 	}
 	roots := append(in.Roots, in.Workspaces...)

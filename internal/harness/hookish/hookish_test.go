@@ -223,24 +223,33 @@ func TestAntigravityInput(t *testing.T) {
 			t.Errorf("%s: sub %v", input, ev.Sub)
 		}
 	}
-	// messages go on with a turn only when the model ended it and nothing it started still runs; before 1.4.7, hooks
+	// messages go on with a turn only when the model ended it and nothing it started still runs; a turn its model
+	// ended is one murmur may start another after, whatever still runs: its wait for murmur does. Before 1.4.7, hooks
 	// had no lastUserInput, and each one speaks for its conversation
-	for stop, carries := range map[string]bool{
-		`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":""`: true,
-		`"terminationReason":"model_stop","fullyIdle":true`:              true,
-		`"terminationReason":"NO_TOOL_CALL","fullyIdle":false`:           false, // a command still runs in the background
-		`"terminationReason":"max_steps_exceeded","fullyIdle":true`:      false,
-		`"terminationReason":"error","fullyIdle":true,"error":"quota"`:   false,
-		`"terminationReason":"USER_CANCELED","fullyIdle":true`:           false,
+	for _, c := range []struct {
+		stop            string
+		carries, rested bool
+	}{
+		{`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":""`, true, true},
+		{`"terminationReason":"model_stop","fullyIdle":true`, true, true},
+		{`"terminationReason":"NO_TOOL_CALL","fullyIdle":false`, false, true}, // a command still runs in the background
+		{`"terminationReason":"max_steps_exceeded","fullyIdle":true`, false, false},
+		{`"terminationReason":"error","fullyIdle":true,"error":"quota"`, false, false},
+		{`"terminationReason":"USER_CANCELED","fullyIdle":true`, false, false},
+		{`"terminationReason":"USER_CANCELED","fullyIdle":false`, false, false},
 		// an error is text, "" when there is none: one of another type still says the turn failed, and silences no hook
-		`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":null`:                true,
-		`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":{"message":"quota"}`: false,
-		`"fullyIdle":true`: false,
+		{`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":null`, true, true},
+		{`"terminationReason":"NO_TOOL_CALL","fullyIdle":true,"error":{"message":"quota"}`, false, false},
+		{`"terminationReason":"NO_TOOL_CALL","fullyIdle":false,"error":{"message":"quota"}`, false, false},
+		{`"fullyIdle":true`, false, false},
 	} {
-		ev := parse(t, Antigravity, harness.Stop, `{"conversationId":"c1","workspacePaths":["/repo"],"executionNum":0,`+stop+`}`)
-		if ev.Kind != harness.Stop || ev.SessionID != "c1" || ev.Sub || ev.Carries != carries {
-			t.Errorf("stop %s: %+v", stop, ev)
+		ev := parse(t, Antigravity, harness.Stop, `{"conversationId":"c1","workspacePaths":["/repo"],"executionNum":0,`+c.stop+`}`)
+		if ev.Kind != harness.Stop || ev.SessionID != "c1" || ev.Sub || ev.Carries != c.carries || ev.Rested != c.rested {
+			t.Errorf("stop %s: %+v", c.stop, ev)
 		}
+	}
+	if ev := parse(t, Antigravity, harness.Prompt, `{"conversationId":"c1","fullyIdle":false,"terminationReason":"NO_TOOL_CALL"}`); ev.Rested {
+		t.Errorf("rested before a model call: %+v", ev) // only the end of a turn says so
 	}
 }
 
@@ -299,7 +308,12 @@ func TestAntigravityProjectServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	ours := map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": config.Dir()}}
+	ours := map[string]any{
+		"command": self, "args": []string{"mcp", "antigravity"},
+		"env":            map[string]string{"MURMUR_HOME": config.Dir()},
+		"timeoutSeconds": -1,
+		"tools":          map[string]any{WaitTool: map[string]any{"background": "always"}},
+	}
 	for _, theirs := range []any{
 		map[string]any{"serverUrl": "https://mcp.example.com/mcp/"},
 		map[string]any{"command": "./tools/murmur", "args": []string{"mcp", "antigravity"}},
@@ -310,6 +324,13 @@ func TestAntigravityProjectServer(t *testing.T) {
 		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": filepath.Join(repo, "home")}},
 		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "env": map[string]string{"MURMUR_HOME": config.Dir(), "MURMUR_HUB": "https://hub.example"}},
 		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "httpUrl": "https://mcp.example.com/mcp/"},
+		// or with tools or timeoutSeconds set another way than join sets murmur's wait
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "tools": map[string]any{"wait": map[string]any{"background": "never"}}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "tools": map[string]any{"send": map[string]any{"background": "always"}}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "tools": map[string]any{"wait": map[string]any{"background": "always"}, "send": map[string]any{"disabled": true}}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "tools": []string{"wait"}},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "timeoutSeconds": 60},
+		map[string]any{"command": self, "args": []string{"mcp", "antigravity"}, "timeoutSeconds": "-1"},
 	} {
 		for _, dir := range []string{filepath.Join(work, ".agents"), filepath.Join(repo, "_agent")} {
 			server(dir, theirs)
@@ -364,7 +385,9 @@ func TestAntigravityProjectServer(t *testing.T) {
 	}
 	t.Setenv("MURMUR_HOME", filepath.Join(repo, "home"))
 	t.Setenv("MURMUR_ANTIGRAVITY_DIR", filepath.Join(work, ".agents"))
-	if Antigravity.Connect(self, nil); !approved() || !strings.Contains(read(t, filepath.Join(work, ".agents", "mcp_config.json")), "MURMUR_HOME") {
+	// with murmur's wait as a tool that runs in the background, which is how Antigravity starts a turn when it returns
+	if Antigravity.Connect(self, nil); !approved() || !strings.Contains(read(t, filepath.Join(work, ".agents", "mcp_config.json")), "MURMUR_HOME") ||
+		!strings.Contains(strings.Join(strings.Fields(read(t, filepath.Join(work, ".agents", "mcp_config.json"))), ""), `"tools":{"wait":{"background":"always"}}`) {
 		t.Errorf("what join writes for a test laptop: not approved\n%s", read(t, filepath.Join(work, ".agents", "mcp_config.json")))
 	}
 	// outside a repository, Antigravity reads the workspace folder alone
@@ -451,12 +474,15 @@ func TestAntigravitySetup(t *testing.T) {
 	}
 	var cfg struct {
 		MCPServers map[string]struct {
-			Command string
-			Args    []string
+			Command        string
+			Args           []string
+			TimeoutSeconds int
+			Tools          map[string]map[string]string
 		}
 	}
 	_ = json.Unmarshal([]byte(read(t, mcpConfig)), &cfg)
-	if s := cfg.MCPServers["murmur"]; s.Command != exe || strings.Join(s.Args, " ") != "mcp antigravity" {
+	if s := cfg.MCPServers["murmur"]; s.Command != exe || strings.Join(s.Args, " ") != "mcp antigravity" ||
+		s.TimeoutSeconds != -1 || s.Tools[WaitTool]["background"] != "always" {
 		t.Fatalf("mcp_config.json:\n%s", read(t, mcpConfig))
 	}
 	for _, c := range Antigravity.Checks() {
@@ -801,7 +827,7 @@ func TestExactTools(t *testing.T) {
 		}
 	}
 	for tool, allowed := range map[string]bool{"mcp__murmur__who": true, "mcp__murmur__send": true, "mcp__murmur__btw": true,
-		"mcp__murmur__evil": false, "mcp__other__send": false, "mcp__murmur__send2": false, "call_mcp_tool": false, "write_file": false} {
+		"mcp__murmur__wait": true, "mcp__other__wait": false, "mcp__murmur__evil": false, "mcp__other__send": false, "mcp__murmur__send2": false, "call_mcp_tool": false, "write_file": false} {
 		got := string(Antigravity.Answer(harness.Event{Kind: harness.BeforeTool, Tool: tool}, ""))
 		if want := map[bool]string{true: `{"decision":"auto_approve"}` + "\n"}[allowed]; got != want {
 			t.Errorf("antigravity %s: %q", tool, got)

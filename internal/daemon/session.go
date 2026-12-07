@@ -33,15 +33,17 @@ type session struct {
 	status  string
 	since   int64
 	sock    string
-	token   string    // the secret sock asks for, when the session's agent handed the two over (see harness.Waker)
-	woke    time.Time // when murmur last started a turn in it, until one of its hooks is heard
-	rested  bool      // its last turn ended as its model chose, with nothing still running: only then is it woken
-	asked   int       // the process in which murmur last asked its agent for the way in
-	asks    int       // how many times it asked, maxAsks at most
-	started string    // the process start time the harness records, to tell a reused pid apart
-	proc    string    // its process's start time as harness.StartTime read it when the daemon took the session in
-	hooked  bool      // learned from its hooks, for a harness that keeps no registry of its sessions
-	heard   time.Time // its last hook
+	token   string        // the secret sock asks for, when the session's agent handed the two over (see harness.Waker)
+	woke    time.Time     // when murmur last started a turn in it, until one of its hooks is heard
+	rested  bool          // its last turn ended as its model chose: only then is it woken
+	wait    chan struct{} // closed to let its agent's wait calls go, which starts a turn in it; nil when none is held
+	waiters int           // the wait calls held
+	asked   bool          // murmur asked its agent to wait at the end of its last turn: it doesn't ask twice running
+	asks    int           // how many times running it asked and no wait came, maxAsks at most
+	started string        // the process start time the harness records, to tell a reused pid apart
+	proc    string        // its process's start time as harness.StartTime read it when the daemon took the session in
+	hooked  bool          // learned from its hooks, for a harness that keeps no registry of its sessions
+	heard   time.Time     // its last hook
 
 	act        harness.Activity
 	transcript string                       // its path, once found

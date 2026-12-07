@@ -1,4 +1,4 @@
-// Package mcp is the stdio MCP server that gives agents the who, send and btw tools.
+// Package mcp is the stdio MCP server that gives agents the who, send and btw tools, and Antigravity's a wait.
 package mcp
 
 import (
@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v2/internal/harness/hookish"
 	"github.com/EledoneAi/murmur/v2/internal/ipc"
 	"github.com/EledoneAi/murmur/v2/internal/protocol"
 	"github.com/EledoneAi/murmur/v2/internal/release"
@@ -96,6 +98,25 @@ var mcpTools = []map[string]any{
 	},
 }
 
+// waitTool is for a harness that starts a turn when a tool its agent left running in the background returns
+// (harness.Waker): the daemon asks the agent to call it at the end of a turn, and holds the call.
+var waitTool = map[string]any{
+	"name": hookish.WaitTool,
+	"description": "Wait for the next message from a teammate's coding agent while you wait for your user. It runs in the background: " +
+		"call it once, don't wait for its result, and end your turn. When a message comes, it returns and you go on with the message. " +
+		"Your user can keep working with you meanwhile.",
+	"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	"annotations": map[string]any{"readOnlyHint": true},
+}
+
+// toolsFor are the tools the harness called name gets.
+func toolsFor(name string) []map[string]any {
+	if w, ok := setup.Harness(name).(harness.Waker); ok && w.WakeHint(harness.Session{}) != "" {
+		return append(slices.Clone(mcpTools), waitTool)
+	}
+	return mcpTools
+}
+
 // args are a tool call's arguments, as the MCP server and OpenCode's plugin pass them.
 type args struct {
 	To       string `json:"to"`
@@ -149,6 +170,8 @@ func call(ctx context.Context, tool string, req ipc.Request) (string, bool) {
 	switch tool {
 	case "btw":
 		return btw(ctx, req)
+	case hookish.WaitTool:
+		return wait(ctx, req)
 	case "who": // as the agent: the daemon words its hint for the tools
 		err = ipc.Call(ipc.Request{Op: "who", Harness: req.Harness, PID: req.PID, Session: req.Session}, &res, 5*time.Second)
 	case "send":
@@ -171,6 +194,34 @@ func call(ctx context.Context, tool string, req ipc.Request) (string, bool) {
 		return res.Err, true
 	}
 	return res.Text, false
+}
+
+// waitAgain is how long the wait tool lets the daemon hold one call, and how long it lets a daemon be that isn't
+// there or doesn't know the session yet, before it asks again.
+var waitAgain, waitRetry = 30 * time.Minute, 3 * time.Second
+
+// wait holds the agent's call until the daemon lets it go, which starts a turn in its session, or until ctx is done:
+// the call was cancelled, and nobody reads an answer. A daemon that restarts, or that hasn't heard of the session
+// yet, is asked again, so that the wait outlives an update of murmur.
+func wait(ctx context.Context, req ipc.Request) (string, bool) {
+	req.Op = "wait"
+	for {
+		var res ipc.Reply
+		err := ipc.CallRunningContext(ctx, req, &res, waitAgain)
+		switch {
+		case ctx.Err() != nil:
+			return "", true
+		case err == nil && res.OK:
+			return res.Text, false
+		case err == nil && res.Err != "":
+			return res.Err, true
+		}
+		select {
+		case <-ctx.Done():
+			return "", true
+		case <-time.After(waitRetry):
+		}
+	}
 }
 
 func notRunning(err error) string { return "Murmur is not running on this laptop: " + err.Error() }
@@ -308,7 +359,7 @@ func serve(name string, stdin io.Reader, stdout io.Writer) error {
 		case "ping":
 			r.Result = map[string]any{}
 		case "tools/list":
-			r.Result = map[string]any{"tools": mcpTools}
+			r.Result = map[string]any{"tools": toolsFor(name)}
 		case "tools/call":
 			var p struct {
 				Name      string                     `json:"name"`

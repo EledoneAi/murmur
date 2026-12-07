@@ -216,6 +216,9 @@ func TestDevHookWithoutHome(t *testing.T) {
 // changes nothing.
 func TestAttach(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
+	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "")
+	t.Setenv("ANTIGRAVITY_CSRF_TOKEN", "")
+	t.Setenv("ANTIGRAVITY_CONVERSATION_ID", "")
 	const cant = "can't reach this session"
 	if got, reached := Attach(); !strings.Contains(got, cant) || !reached { // not in an Antigravity agent's shell
 		t.Fatalf("nothing to hand over: %q", got)

@@ -89,47 +89,46 @@ func TestAntigravityAttachApproved(t *testing.T) {
 	}
 }
 
-// murmur attach reads the way in from what Antigravity gives the commands its agent runs, and murmur asks for it
-// only where somebody waits: not in agy -p, which prints one answer and exits. The other harnesses of this type have
-// no way in, and say so.
+// At the end of a turn murmur asks an Antigravity agent to call its wait, which runs in the background: not for a
+// token, nor for anything outside the terminal sandbox, which its agent rightly won't do on a hook's word. It asks
+// only where somebody waits: not in agy -p, which prints one answer and exits. The other harnesses of this type start
+// no turn that way, and say so. murmur attach still reads the way into the agent API from what Antigravity gives the
+// commands its agent runs, for a person who asks their agent for it.
 func TestAntigravityWay(t *testing.T) {
 	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "localhost:61212")
 	t.Setenv("ANTIGRAVITY_CSRF_TOKEN", "s3cr3t")
 	t.Setenv("ANTIGRAVITY_CONVERSATION_ID", "c1")
-	bin := t.TempDir()
-	for _, s := range []*Spec{Antigravity, Codex, Cursor, Copilot, Gemini} { // each tool's command is there to run
-		if err := os.WriteFile(filepath.Join(bin, s.command), []byte("#!/bin/sh\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
 	ev, ok := Antigravity.Way()
 	if !ok || ev.Kind != harness.Attach || ev.Harness != "antigravity" || ev.SessionID != "c1" || ev.Socket != "localhost:61212" || ev.Token != "s3cr3t" {
 		t.Fatalf("way: %v %+v", ok, ev)
 	}
 	defer func(f func(int) []string) { argsOf = f }(argsOf)
+	t.Setenv("PATH", t.TempDir()) // the ask needs no agy on the daemon's PATH: the agent calls a tool
 	for _, c := range []struct {
 		args string
 		asks bool
 	}{{"agy", true}, {"agy --project p --model m", true}, {"agy --prompt-interactive hi", true}, {"agy -i hi", true}, {"agy -c", true},
 		{"agy -p hi", false}, {"agy --project p --print hi", false}, {"agy --prompt=hi", false}, {"agy --print=hi --output-format json", false}} {
 		argsOf = func(int) []string { return strings.Fields(c.args) }
-		hint := Antigravity.WakeHint(harness.Session{PID: 42}, "/opt/my tools/murmur")
-		if asks := strings.Contains(hint, ": '/opt/my tools/murmur' attach\n"); asks != c.asks || (!c.asks && hint != "") {
+		hint := Antigravity.WakeHint(harness.Session{PID: 42})
+		if asks := strings.Contains(hint, "call the wait tool of the murmur MCP server once"); asks != c.asks || (!c.asks && hint != "") {
 			t.Errorf("%s: %q", c.args, hint)
+		}
+		for _, word := range []string{"attach", "token", "sandbox", "address", "shell"} {
+			if strings.Contains(strings.ToLower(hint), word) {
+				t.Errorf("%s: the ask speaks of %q: %q", c.args, word, hint)
+			}
 		}
 	}
 	argsOf = func(int) []string { return []string{"agy"} } // where Antigravity itself would be asked
 	for _, s := range []*Spec{Codex, Cursor, Copilot, Gemini} {
-		if _, ok := s.Way(); ok || s.WakeHint(harness.Session{PID: 42}, "/m") != "" {
+		if _, ok := s.Way(); ok || s.WakeHint(harness.Session{PID: 42}) != "" || s.WakeHint(harness.Session{}) != "" {
 			t.Errorf("%s has a way in", s.name)
 		}
 	}
-	t.Setenv("PATH", t.TempDir()) // a daemon that can't run agy could do nothing with a way in, and doesn't ask
-	if hint := Antigravity.WakeHint(harness.Session{PID: 42}, "/m"); hint != "" {
-		t.Errorf("asked without agy: %q", hint)
+	if Antigravity.WakeHint(harness.Session{}) == "" { // what says the harness starts a turn that way at all
+		t.Error("Antigravity, asked of no session in particular")
 	}
-	t.Setenv("PATH", bin)
 	for _, v := range []string{"ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN", "ANTIGRAVITY_CONVERSATION_ID"} {
 		t.Setenv(v, "")
 		if _, ok := Antigravity.Way(); ok {

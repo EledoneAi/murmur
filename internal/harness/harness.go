@@ -61,17 +61,19 @@ type Pusher interface {
 	Push(s Session, text string) error
 }
 
-// Waker is a harness whose session murmur can start a turn in while it waits for its person, once the session's agent
-// has handed over the way in: Antigravity's agent API, whose address and token only a command its agent runs is given.
-// The messages themselves still leave with its hooks' answers, which the turn it starts runs. The daemon asks at the
-// end of a turn, the one answer of a hook an agent acts on: what a session is told as it starts is data to it.
+// Waker is a harness whose session murmur can start a turn in while it waits for its person. Antigravity starts one
+// when a tool its agent left running in the background ends: murmur's wait, which the daemon asks the agent to call at
+// the end of a turn and lets go when a message comes. The messages themselves still leave with its hooks' answers,
+// which the turn it starts runs. Its agent API starts one too, with an address and a token that only a command its
+// agent runs is given: a way in a person may hand over with murmur attach, and murmur never asks for, because an
+// agent rightly balks at handing over a token on a hook's word.
 type Waker interface {
 	// Ready says why the way in s holds, its Socket and Token, can't start a turn in it, when it can't: a harness
 	// that has no such way in, one that isn't a port of this laptop, a daemon that can't run the harness's command.
 	Ready(s Session) error
-	// WakeHint tells the agent of s how to hand the way in over, with exe as murmur, or is "" for a session that
-	// can't be woken: one that runs a single prompt and exits has nobody to wait for.
-	WakeHint(s Session, exe string) string
+	// WakeHint asks the agent of s to call murmur's wait, or is "" for a harness that starts no turn that way and
+	// for a session that can't be woken: one that runs a single prompt and exits has nobody to wait for.
+	WakeHint(s Session) string
 	// Way reads the way in from the environment of that command, as the event the daemon takes it from.
 	Way() (Event, bool)
 	// Wake starts a turn in s, with its Socket and Token.
@@ -176,6 +178,9 @@ type Event struct {
 	// Carries says the harness reads this hook's answer into the agent's context, so messages waiting for the
 	// session may leave with it. Some harnesses ignore what some of their hooks print.
 	Carries bool `json:"carries,omitempty"`
+	// Rested says, at the end of a turn, that the agent's model ended it itself, whatever it started still runs
+	// (Antigravity's wait for murmur, for one): its harness then starts a turn when one of those ends.
+	Rested bool `json:"rested,omitempty"`
 	// Sub says a subagent of the session makes the call, which may work in a checkout of its own: it doesn't say
 	// where the session works. Antigravity's subagents call under conversations of their own, which the daemon
 	// doesn't know: those it leaves out.
