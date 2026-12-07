@@ -258,9 +258,9 @@ in how a message reaches their agents:
 | Antigravity | its hooks, in the CLI, the app and the IDE | none | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
 
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
-  Murmur names a Claude Code session after its id, `claude-0905` for `0905d316-…`, unless you named it (`/rename`,
-  `claude --name`), and the others' after the tool: `codex-1`, `cursor-2`. A session keeps its name while it runs,
-  across restarts of murmur.
+  Murmur names a Claude Code or Antigravity session after its id, `claude-0905` for `0905d316-…` or `antigravity-f67b`,
+  unless you named it (`/rename`, `claude --name`), and the others' after the tool: `codex-1`, `cursor-2`. A session
+  keeps its name while it runs, across restarts of murmur.
 - **Where an agent works.** Its repo and branch are those of the checkout it works in now: one it moved to (`cd`, a
   worktree) or one it edits files in, not the folder it started in. Claude Code titles a conversation once, from its
   first prompt. Murmur checks the title when the work may have moved on: when a turn ends in another repo or on

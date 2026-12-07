@@ -53,7 +53,11 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 		s = &session{harness: ev.Harness, id: ev.SessionID, pid: ev.PID, started: harness.StartTime(ev.PID), cwd: ev.Cwd,
 			app: ev.Harness, hooked: true, status: protocol.StatusIdle, since: time.Now().UnixMilli()}
 		s.proc = s.started
-		s.name = d.nameLocked(ev.Harness, d.names[key])
+		if ev.Harness == "antigravity" && ev.SessionID != "" {
+			s.name = d.autoNameLocked(ev.Harness, ev.SessionID, key)
+		} else {
+			s.name = d.nameLocked(ev.Harness, d.names[key])
+		}
 		if s.name != d.names[key] { // a name another session had: the notes held for that one aren't for this one
 			d.unholdLocked(s.name)
 		}

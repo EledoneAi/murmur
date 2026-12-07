@@ -369,6 +369,15 @@ func (d *Daemon) autoNameLocked(h, id, key string) string {
 		for k, s := range d.sessions {
 			taken = taken || (k != key && s.name == name)
 		}
+		if !taken && (d.sessions[key] == nil || d.sessions[key].name != name) {
+			for _, p := range d.people {
+				if p.Handle == d.me.Handle {
+					for _, a := range p.Agents {
+						taken = taken || a.Name == name
+					}
+				}
+			}
+		}
 		if !taken || n >= len(short) {
 			return name
 		}
