@@ -1132,7 +1132,7 @@ func TestWaitStartsATurn(t *testing.T) {
 		return *d.sessions["antigravity/c1"]
 	}
 	send := func(id string) string {
-		ok, note := d.handOver(protocol.Msg{ID: id, From: "bob/b1", To: "alice/antigravity-1", Text: "ping " + id}, "antigravity-1")
+		ok, note := d.handOver(protocol.Msg{ID: id, From: "bob/b1", To: "alice/antigravity-c1", Text: "ping " + id}, "antigravity-c1")
 		if !ok {
 			t.Fatalf("%s wasn't taken: %s", id, note)
 		}
@@ -1233,7 +1233,7 @@ func TestWaitStartsATurn(t *testing.T) {
 	hook(harness.Prompt, harness.Event{Carries: true})
 	// a wait called in the middle of a turn is held, whatever is queued: the turn's next hook carries that
 	d.mu.Lock()
-	d.queueLocked(d.sessions["antigravity/c1"], protocol.Msg{ID: "m4b", From: "bob/b1", To: "alice/antigravity-1", Text: "ping m4b"})
+	d.queueLocked(d.sessions["antigravity/c1"], protocol.Msg{ID: "m4b", From: "bob/b1", To: "alice/antigravity-c1", Text: "ping m4b"})
 	d.mu.Unlock()
 	w2, w3 := wait(mine), wait(mine) // twice: both are held, and both go
 	held(2)
@@ -1250,7 +1250,7 @@ func TestWaitStartsATurn(t *testing.T) {
 	}
 	// a message that comes as its model ends a turn, after its last hook, starts the next one from that end
 	d.mu.Lock()
-	d.queueLocked(d.sessions["antigravity/c1"], protocol.Msg{ID: "m6", From: "bob/b1", To: "alice/antigravity-1", Text: "ping m6"})
+	d.queueLocked(d.sessions["antigravity/c1"], protocol.Msg{ID: "m6", From: "bob/b1", To: "alice/antigravity-c1", Text: "ping m6"})
 	d.mu.Unlock()
 	hook(harness.Stop, harness.Event{Rested: true})
 	for _, w := range []call{w2, w3} {
@@ -1290,6 +1290,32 @@ func TestWaitStartsATurn(t *testing.T) {
 	hook(harness.Start, harness.Event{Harness: "codex", SessionID: "t1"})
 	if r, ok := answered(wait(ipc.Request{Op: "wait", Harness: "codex", PID: pid, Session: "t1"})); !ok || r.OK || r.Err == "" {
 		t.Fatalf("a wait for Codex: %+v %v", r, ok)
+	}
+}
+
+// Antigravity sessions are named after their conversation UUID (like Claude Code), extending on collision and never
+// reusing an earlier session's sequential number.
+func TestAntigravityNames(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir())
+	d := newDaemon("alice")
+	d.loadHistory()
+	defer d.hist.Close()
+	pid := os.Getpid()
+	start := func(id string) string {
+		d.onHook(harness.Event{Kind: harness.Start, Harness: "antigravity", SessionID: id, PID: pid})
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.sessions["antigravity/"+id].name
+	}
+	if got := start("f67b1b23-1d2b-4249-a31c-4da6b4ec0328"); got != "antigravity-f67b" {
+		t.Fatalf("first session: %q", got)
+	}
+	if got := start("f67b99aa-0000-0000-0000-000000000000"); got != "antigravity-f67b99" {
+		t.Fatalf("prefix collision: %q", got)
+	}
+	d.onHook(harness.Event{Kind: harness.End, Harness: "antigravity", SessionID: "f67b1b23-1d2b-4249-a31c-4da6b4ec0328", PID: pid})
+	if got := start("0905d316-0000-0000-0000-000000000000"); got != "antigravity-0905" {
+		t.Fatalf("new session after close: %q", got)
 	}
 }
 
