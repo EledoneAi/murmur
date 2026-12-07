@@ -109,9 +109,6 @@ type Daemon struct {
 	stopping   context.Context
 	stopCopies context.CancelFunc
 
-	// waker starts a turn in a session that waits for its person (harness.Waker's Wake). Tests leave it nil, which
-	// wakes none.
-	waker func(harness.Waker, harness.Session) error
 	// notify shows a desktop notification. Tests leave it nil, which shows none.
 	notify func(title, text string)
 	// notices are what senders hear when a session closes before it read their messages, sent once the daemon runs
@@ -165,7 +162,6 @@ func Run() error {
 	sweepCopies()
 	d := newDaemon(cfg.Handle)
 	d.me.Name, d.ln, d.team.Agreements, d.notify, d.reapply, d.lock = cfg.Name, ln, cfg.Agreements, desktop, setup.Reapply, lock
-	d.waker = harness.Waker.Wake
 	if cfg.BtwAnswers != ipc.BtwApprove {
 		d.btwAnswers = cfg.BtwAnswers
 	}

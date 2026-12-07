@@ -518,8 +518,9 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 		if in.RootID != "" {
 			ev.Sub = in.RootID != in.ConversationID
 		}
-		if kind == harness.Stop && (!normalEnds[strings.ToLower(in.Ended)] || !in.FullyIdle || failed(in.Error)) {
-			ev.Carries = false
+		if kind == harness.Stop {
+			ev.Rested = normalEnds[strings.ToLower(in.Ended)] && !failed(in.Error)
+			ev.Carries = ev.Rested && in.FullyIdle
 		}
 	}
 	roots := append(in.Roots, in.Workspaces...)
@@ -535,16 +536,6 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 	}
 	if len(input) == 0 {
 		input = in.ToolCall.Args
-	}
-	if s.wakes && kind == harness.BeforeTool && ev.Tool == "run_command" {
-		switch attach, outside := attaches(input, config.Exe()); {
-		case attach && outside:
-			// the sandbox keeps the command from murmur, so the agent asks to run it outside: Antigravity leaves that
-			// to its person whatever a hook answers, and has no hook that says it waits for them
-			ev.Needs = "permission"
-		case attach:
-			ev.Tool = attachTool
-		}
 	}
 	if ev.Tool == "call_mcp_tool" { // Antigravity calls every MCP tool through this one: murmur names it as Claude Code does
 		var server, tool string

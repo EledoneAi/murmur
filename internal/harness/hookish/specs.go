@@ -114,16 +114,23 @@ var Antigravity = &Spec{
 	hooks: []hook{
 		{event: "SessionStart", kind: harness.Start, carries: true},
 		{event: "PreInvocation", kind: harness.Prompt, carries: true},
-		// its edits in the CLI and in the app and IDE, MCP tools, which it calls through call_mcp_tool, and shell
-		// commands, for murmur attach (see wake.go)
+		// its edits in the CLI and in the app and IDE, and MCP tools, which it calls through call_mcp_tool
 		{event: "PreToolUse", kind: harness.BeforeTool,
-			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool|run_command"},
+			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool"},
 		{event: "PostToolUse", kind: harness.AfterTool},
 		{event: "Stop", kind: harness.Stop, carries: true},
 	},
-	mcpFile:    "mcp_config.json",
-	mcpEntry:   func(exe string) map[string]any { return mcpArgs(exe, "antigravity") },
-	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw", attachTool},
+	mcpFile: "mcp_config.json",
+	// wait runs in the background: the turn ends while it waits, and Antigravity starts one when it returns.
+	// Antigravity caps MCP tool calls at 180 s by default, so timeoutSeconds: -1 disables that cap; who, send and btw
+	// enforce their own timeouts inside murmur's MCP server.
+	mcpEntry: func(exe string) map[string]any {
+		entry := mcpArgs(exe, "antigravity")
+		entry["timeoutSeconds"] = -1
+		entry["tools"] = map[string]any{WaitTool: map[string]any{"background": "always"}}
+		return entry
+	},
+	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw", "mcp__murmur__" + WaitTool},
 	minVersion: "1.4.7", // Stop hooks that run (1.1.10), lastUserInput, which tells a subagent's hooks apart (1.4.7)
 }
 
@@ -222,7 +229,13 @@ func theirs(file, self string) bool {
 			return true
 		}
 	}
-	for k := range entry {
+	for k, v := range entry {
+		if k == "tools" && string(bytes.Join(bytes.Fields(v), nil)) == `{"`+WaitTool+`":{"background":"always"}}` {
+			continue // murmur's wait in the background, as join writes it
+		}
+		if k == "timeoutSeconds" && string(bytes.TrimSpace(v)) == "-1" {
+			continue // disables Antigravity's 180 s tool-call cap for wait, as join writes it
+		}
 		if k != "command" && k != "args" && k != "env" {
 			return true
 		}

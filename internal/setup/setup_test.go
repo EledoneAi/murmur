@@ -211,44 +211,6 @@ func TestDevHookWithoutHome(t *testing.T) {
 	}
 }
 
-// murmur attach hands the daemon what Antigravity gives the commands its agent runs, and says what the daemon said.
-// Where there is nothing to hand over, no daemon, or a build from source without a home of its own, it says so and
-// changes nothing.
-func TestAttach(t *testing.T) {
-	t.Setenv("MURMUR_HOME", t.TempDir())
-	const cant = "can't reach this session"
-	if got, reached := Attach(); !strings.Contains(got, cant) || !reached { // not in an Antigravity agent's shell
-		t.Fatalf("nothing to hand over: %q", got)
-	}
-	t.Setenv("ANTIGRAVITY_LS_ADDRESS", "localhost:61212")
-	t.Setenv("ANTIGRAVITY_CSRF_TOKEN", "s3cr3t")
-	t.Setenv("ANTIGRAVITY_CONVERSATION_ID", "c1")
-	if got, reached := Attach(); !strings.Contains(got, "outside the sandbox") || reached { // it starts no daemon, and says what its agent can do
-		t.Fatalf("no daemon: %q, %v", got, reached)
-	}
-	if _, err := os.Stat(config.SockPath()); err == nil {
-		t.Fatal("murmur attach started a daemon")
-	}
-	stop := fakeDaemon(t, &ipc.Reply{OK: true, Text: "Murmur can now reach this session while it waits for its user."})
-	if got, reached := Attach(); !strings.Contains(got, "can now reach") || !reached {
-		t.Fatalf("handed over: %q", got)
-	}
-	stop()
-	stop = fakeDaemon(t, &ipc.Reply{OK: true}) // a session the daemon doesn't know
-	if got, reached := Attach(); !strings.Contains(got, cant) || !reached {
-		t.Fatalf("a daemon that takes nothing: %q", got)
-	}
-	stop()
-	t.Setenv("MURMUR_HOME", "")
-	if err := os.MkdirAll(config.Dir(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	fakeDaemon(t, &ipc.Reply{OK: true, Text: "Murmur can now reach this session while it waits for its user."})
-	if got, reached := Attach(); !strings.Contains(got, cant) || !reached {
-		t.Fatalf("a build from source reached its developer's own murmur: %q", got)
-	}
-}
-
 // The edit hook prints the daemon's reason as Claude Code's refusal, and nothing at all when no daemon runs or it
 // doesn't answer in time: an edit never waits long, and never starts the daemon.
 func TestEditHook(t *testing.T) {

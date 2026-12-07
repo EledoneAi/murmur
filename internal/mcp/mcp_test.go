@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -125,6 +126,68 @@ func btwDaemon(t *testing.T, ok ipc.Reply, wait *ipc.Reply) *fake {
 		}
 		return &ipc.Reply{Err: "unexpected " + r.Op}
 	})
+}
+
+// Antigravity's agents get a wait tool, which the daemon holds until a message comes for their session. The tool asks
+// again while the daemon doesn't know the session yet, isn't there, or has held the call as long as one call lasts;
+// it returns what the daemon says when it lets the call go, says why when the daemon refuses, and stops at once when
+// the call is cancelled. The other tools' agents get no such tool.
+func TestWait(t *testing.T) {
+	names := func(h string) (out []string) {
+		for _, tool := range toolsFor(h) {
+			out = append(out, tool["name"].(string))
+		}
+		return out
+	}
+	if got := names("antigravity"); strings.Join(got, " ") != "who send btw wait" {
+		t.Fatalf("Antigravity's tools: %v", got)
+	}
+	for _, h := range []string{"claude", "codex", "cursor", "copilot", "gemini", "opencode", "nothing"} {
+		if got := names(h); strings.Join(got, " ") != "who send btw" {
+			t.Errorf("%s's tools: %v", h, got)
+		}
+	}
+	defer func(a, r time.Duration) { waitAgain, waitRetry = a, r }(waitAgain, waitRetry)
+	waitAgain, waitRetry = 150*time.Millisecond, 10*time.Millisecond
+	var asked atomic.Int32
+	f := fakeDaemon(t, func(r ipc.Request) *ipc.Reply {
+		switch asked.Add(1) {
+		case 1:
+			return &ipc.Reply{} // a session the daemon hasn't heard of yet
+		case 2:
+			return nil // held for as long as one call lasts
+		}
+		return &ipc.Reply{OK: true, Text: "Murmur has messages for you: they follow."}
+	})
+	req := ipc.Request{Harness: "antigravity", PID: 7, Session: "c1"}
+	if text, failed := call(context.Background(), "wait", req); failed || text != "Murmur has messages for you: they follow." || asked.Load() != 3 {
+		t.Fatalf("the wait: %q, failed %v, asked %d times", text, failed, asked.Load())
+	}
+	for _, r := range f.requests() {
+		if r.Op != "wait" || r.Harness != "antigravity" || r.PID != 7 || r.Session != "c1" {
+			t.Errorf("asked as %+v", r)
+		}
+	}
+	fakeDaemon(t, func(ipc.Request) *ipc.Reply { return &ipc.Reply{Err: "wait is for another coding tool"} })
+	if text, failed := call(context.Background(), "wait", req); !failed || text != "wait is for another coding tool" {
+		t.Errorf("refused: %q, failed %v", text, failed)
+	}
+	held := fakeDaemon(t, func(ipc.Request) *ipc.Reply { return nil })
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(40*time.Millisecond, cancel)
+	began := time.Now()
+	if text, failed := call(ctx, "wait", req); !failed || text != "" || time.Since(began) > 2*time.Second {
+		t.Errorf("cancelled: %q, failed %v, after %s", text, failed, time.Since(began))
+	}
+	if len(held.requests()) != 1 {
+		t.Errorf("asked %d times before it was cancelled", len(held.requests()))
+	}
+	t.Setenv("MURMUR_HOME", t.TempDir()) // no daemon at all: it keeps asking, and says nothing until its call is cancelled
+	ctx, cancel = context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer cancel()
+	if text, failed := call(ctx, "wait", req); !failed || text != "" {
+		t.Errorf("with no daemon: %q, failed %v", text, failed)
+	}
 }
 
 // The btw tool asks as the agent that calls it, under an id of its own, and waits for the answer under the same id.

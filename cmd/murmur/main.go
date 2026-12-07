@@ -63,7 +63,7 @@ const usage = `murmur: your team's coding agents, in one console.
 // options lists what each command accepts. send, btw, hook, tool, mute and unmute take free text, so they are not
 // checked.
 var options = map[string][]string{
-	"": nil, "--plain": nil, "demo": nil, "watch": nil, "join": {"--relogin", "--no-browser"}, "solo": nil, "uninstall": {"--yes", "-y"}, "daemon": nil, "mcp": harnesses(), "attach": nil,
+	"": nil, "--plain": nil, "demo": nil, "watch": nil, "join": {"--relogin", "--no-browser"}, "solo": nil, "uninstall": {"--yes", "-y"}, "daemon": nil, "mcp": harnesses(),
 	"who": nil, "status": {"--json"}, "doctor": nil, "version": nil, "--version": nil, "update": {"--check", "--auto"},
 	"updates": {"team", "ask", "off"}, "notifications": {"on", "off"}, "retitles": {"on", "off"}, "mutes": nil, "btw-answers": {"approve", "auto", "all", "off"},
 }
@@ -146,13 +146,6 @@ func main() {
 		err = daemon.Run()
 	case "hook":
 		hook(args)
-	case "attach": // an agent's own, when murmur asked for it: see setup.Attach
-		if !inCopy() {
-			said, reached := setup.Attach()
-			if fmt.Println(said); !reached {
-				os.Exit(1)
-			}
-		}
 	case "mcp":
 		if inCopy() { // no MCP server of murmur's speaks for a copy
 			break

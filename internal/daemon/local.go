@@ -126,6 +126,13 @@ func (d *Daemon) serve(c net.Conn) {
 			wait = agentWait
 		}
 		d.waitBtw(req.ID, wait, gone, func(r ipc.Reply) error { return enc.Encode(r) })
+	case "wait":
+		gone := make(chan struct{}) // the agent's call was cancelled, or its harness is gone
+		go func() {
+			_, _ = io.Copy(io.Discard, r)
+			close(gone)
+		}()
+		_ = enc.Encode(d.waitFor(req, gone))
 	case "btw-approve", "btw-decline":
 		if err := d.btwVerdict(req.Op, req.ID); err != nil {
 			_ = enc.Encode(ipc.Reply{Err: err.Error()})
@@ -178,26 +185,6 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 	d.mu.Lock()
 	if ev.SessionID != "" && d.forks[ev.SessionID] { // a copy answering a question by the way: no session, and told nothing
 		d.mu.Unlock()
-		return "", ""
-	}
-	if ev.Kind == harness.Attach {
-		// the way to wake a session, from a command its agent ran: taken for a session the daemon knows, from the
-		// process that runs it, and kept in memory alone
-		s := d.sessions[key]
-		w, wakes := setup.Harness(ev.Harness).(harness.Waker)
-		ok := wakes && s != nil && s.hooked && ev.PID == s.pid
-		if ok { // and only a way in a message could use: murmur attach says so now, where the first message would find out
-			to := s.listed()
-			to.Socket, to.Token = ev.Socket, ev.Token
-			ok = w.Ready(to) == nil
-		}
-		if ok {
-			s.sock, s.token, s.woke = ev.Socket, ev.Token, time.Time{}
-		}
-		d.mu.Unlock()
-		if ok {
-			return "Murmur can now reach this session while it waits for its user.", ""
-		}
 		return "", ""
 	}
 	if ev.Sub && !listed && d.sessions[key] == nil {
@@ -263,7 +250,17 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 			if text, token := d.take(key); text != "" || ev.Kind != harness.Stop {
 				return text, token
 			}
-			return d.askWay(key), "" // nothing waits for it: murmur asks to be let in, once
+			return d.askWay(key), "" // nothing waits for it: murmur asks its agent to wait for what comes
+		}
+		if ev.Kind == harness.Stop && ev.Rested {
+			// something it started still runs, so nothing can go on from this answer: a message that came since its
+			// last hook starts a turn, by the wait it holds
+			d.mu.Lock()
+			late := len(d.queued[key]) > 0
+			d.mu.Unlock()
+			if late {
+				d.wake(key)
+			}
 		}
 	}
 	return "", ""
