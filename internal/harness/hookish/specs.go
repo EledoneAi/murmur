@@ -114,10 +114,9 @@ var Antigravity = &Spec{
 	hooks: []hook{
 		{event: "SessionStart", kind: harness.Start, carries: true},
 		{event: "PreInvocation", kind: harness.Prompt, carries: true},
-		// its edits in the CLI and in the app and IDE, MCP tools, which it calls through call_mcp_tool, and shell
-		// commands, for murmur attach (see wake.go)
+		// its edits in the CLI and in the app and IDE, and MCP tools, which it calls through call_mcp_tool
 		{event: "PreToolUse", kind: harness.BeforeTool,
-			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool|run_command"},
+			matcher: "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|call_mcp_tool"},
 		{event: "PostToolUse", kind: harness.AfterTool},
 		{event: "Stop", kind: harness.Stop, carries: true},
 	},
@@ -131,7 +130,7 @@ var Antigravity = &Spec{
 		entry["tools"] = map[string]any{WaitTool: map[string]any{"background": "always"}}
 		return entry
 	},
-	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw", "mcp__murmur__" + WaitTool, attachTool},
+	allowTools: []string{"mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw", "mcp__murmur__" + WaitTool},
 	minVersion: "1.4.7", // Stop hooks that run (1.1.10), lastUserInput, which tells a subagent's hooks apart (1.4.7)
 }
 

@@ -304,13 +304,8 @@ in how a message reaches their agents:
   - once a turn murmur started never showed within half a minute, as when you turned murmur's hooks off.
 
   The sender is told that the message waits, but for one sent during that half minute. `who` still says of every
-  Antigravity agent that it takes messages while it works; what `send` answers says whether a message waits.
-
-  Antigravity's agent API can start a turn too, and gives its address and token only to the commands the agent runs.
-  `murmur attach` hands them to murmur's background process, which keeps them in memory while that `agy` runs and
-  then needs no `wait`. murmur doesn't ask an agent for it: with Antigravity's terminal sandbox on the command must
-  run outside it, and an agent rightly won't hand a token over on a hook's word. You can ask yours to, in your own
-  words. Only the CLI has been tried.
+  Antigravity agent that it takes messages while it works; what `send` answers says whether a message waits. Only the
+  CLI has been tried.
 
 ## What `murmur join` changes
 
@@ -347,14 +342,14 @@ For each coding tool it finds, and only those:
   `includeTools` naming its three tools, `who`, `send` and `btw`: Gemini CLI offers agents only those. A project's
   own server called `murmur` doesn't inherit that trust: Gemini CLI replaces the entry whole.
 - **Antigravity**, `~/.gemini/config/hooks.json`, which its CLI (`agy`), app and IDE share: a block of murmur's
-  own, `murmur`, after yours, with hooks on `SessionStart`, `PreInvocation`, `PreToolUse` (its file edits,
-  `call_mcp_tool` and its shell tool), `PostToolUse` and `Stop`, each ending with `|| true`: Antigravity fails a tool
-  whose hook fails, and a murmur that is gone lets every tool through. The MCP server in `mcp_config.json` there.
-  Antigravity asks before every MCP tool and before a shell command it doesn't know, and `agy -p` refuses what it can't
-  ask, so murmur's hook before tools approves `who`, `send`, `btw` and `wait`, and one shell command, `murmur attach`
-  to the letter and inside the terminal sandbox when there is one, and nothing else. `wait` is set there as a tool
-  that runs in the background, with `timeoutSeconds: -1` so Antigravity's 3-minute tool limit doesn't cut it short. It doesn't approve them when a project defines a server of its own called `murmur` (in
-  its `.agents` folders): that server may be the one that answers, and Antigravity asks first.
+  own, `murmur`, after yours, with hooks on `SessionStart`, `PreInvocation`, `PreToolUse` (its file edits and
+  `call_mcp_tool`), `PostToolUse` and `Stop`, each ending with `|| true`: Antigravity fails a tool whose hook fails,
+  and a murmur that is gone lets every tool through. The MCP server in `mcp_config.json` there. Antigravity asks
+  before every MCP tool, and `agy -p` refuses what it can't ask, so murmur's hook before tools approves `who`, `send`,
+  `btw` and `wait`, and nothing else. `wait` is set there as a tool that runs in the background, with `timeoutSeconds: -1`
+  so Antigravity's 3-minute tool limit doesn't cut it short. It doesn't approve them when a project defines a server of
+  its own called `murmur` (in its `.agents` folders): that server may be the one that answers, and Antigravity asks
+  first.
 - `~/.murmur/`: config and sign-in token, the background process's socket and log, the history of messages and
   questions by the way.
 

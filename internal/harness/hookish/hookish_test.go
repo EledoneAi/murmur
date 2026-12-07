@@ -465,7 +465,7 @@ func TestAntigravitySetup(t *testing.T) {
 			t.Errorf("%s: %+v", event, h)
 		}
 	}
-	if h := m["PreToolUse"]; len(h) != 1 || !strings.HasPrefix(h[0].Matcher, "write_file|edit_file|") || !strings.HasSuffix(h[0].Matcher, "|call_mcp_tool|run_command") ||
+	if h := m["PreToolUse"]; len(h) != 1 || !strings.HasPrefix(h[0].Matcher, "write_file|edit_file|") || !strings.HasSuffix(h[0].Matcher, "|call_mcp_tool") ||
 		h[0].Hooks[0].Command != exe+" hook antigravity before-tool || true" {
 		t.Errorf("PreToolUse: %+v", h)
 	}

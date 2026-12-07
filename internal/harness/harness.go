@@ -64,20 +64,11 @@ type Pusher interface {
 // Waker is a harness whose session murmur can start a turn in while it waits for its person. Antigravity starts one
 // when a tool its agent left running in the background ends: murmur's wait, which the daemon asks the agent to call at
 // the end of a turn and lets go when a message comes. The messages themselves still leave with its hooks' answers,
-// which the turn it starts runs. Its agent API starts one too, with an address and a token that only a command its
-// agent runs is given: a way in a person may hand over with murmur attach, and murmur never asks for, because an
-// agent rightly balks at handing over a token on a hook's word.
+// which the turn it starts runs.
 type Waker interface {
-	// Ready says why the way in s holds, its Socket and Token, can't start a turn in it, when it can't: a harness
-	// that has no such way in, one that isn't a port of this laptop, a daemon that can't run the harness's command.
-	Ready(s Session) error
 	// WakeHint asks the agent of s to call murmur's wait, or is "" for a harness that starts no turn that way and
 	// for a session that can't be woken: one that runs a single prompt and exits has nobody to wait for.
 	WakeHint(s Session) string
-	// Way reads the way in from the environment of that command, as the event the daemon takes it from.
-	Way() (Event, bool)
-	// Wake starts a turn in s, with its Socket and Token.
-	Wake(s Session) error
 }
 
 // Apart is a harness whose MCP servers run in another process than its sessions (Cursor's), so the daemon can't tell
@@ -155,7 +146,6 @@ const (
 	Stop       = "stop"        // its turn ended: it waits for its person
 	Needs      = "needs"       // it waits for its person's approval or answer
 	End        = "end"         // the session closed
-	Attach     = "attach"      // its agent hands over the way to wake it while it waits for its person (see Waker)
 )
 
 // Event is one hook call, as the hook's process reads it and hands it to the daemon.
@@ -167,7 +157,6 @@ type Event struct {
 	Cwd        string            `json:"cwd,omitempty"`
 	Transcript string            `json:"transcript,omitempty"`
 	Socket     string            `json:"socket,omitempty"` // where murmur pushes messages to the session, if the harness has one
-	Token      string            `json:"token,omitempty"`  // the secret Socket asks for, on attach: kept in memory, never written
 	Term       map[string]string `json:"term,omitempty"`   // where the session runs, on start
 	Tool       string            `json:"tool,omitempty"`   // the harness's name for the tool, on before-tool and after-tool
 	Call       *Call             `json:"call,omitempty"`   // the tool call, in murmur's words
@@ -214,7 +203,6 @@ type Session struct {
 	App        string // where it runs, when that isn't a terminal (vscode, desktop, sdk)
 	Version    string // the harness's version
 	Socket     string
-	Token      string // the secret Socket asks for, when the session's agent handed one over (see Waker)
 	Transcript string
 }
 
