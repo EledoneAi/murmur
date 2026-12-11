@@ -10,17 +10,17 @@
     "demo": "ASTRO_TELEMETRY_DISABLED=1 DEMO=1 astro dev"
   },
   "dependencies": {
-    "@astrojs/svelte": "9.1.1",
-    "@fontsource-variable/ibm-plex-sans": "5.3.0",
-    "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@tailwindcss/vite": "4.3.3",
-    "astro": "7.4.2",
-    "svelte": "5.57.3",
-    "tailwindcss": "4.3.3"
+    "@astrojs/svelte": "9.1.6",
+    "@fontsource-variable/ibm-plex-sans": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.4.14",
+    "svelte": "5.60.2",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "svelte-check": "^4.7.7",
+    "svelte-check": "^4.7.9",
     "typescript": "6.0.3"
   }
 }
