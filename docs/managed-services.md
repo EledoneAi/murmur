@@ -27,8 +27,8 @@ matters is which endpoint you give them. Three rules cover most of it; the table
    under **Authentication**, **Access keys**, then use `rediss://:<access key>@<host>:10000`
    ([Azure](https://learn.microsoft.com/en-us/azure/redis/entra-for-authentication)).
 
-3. **Nothing signs people in before the hub.** Laptops reach the hub with their own tokens, and scripts and GitHub
-   call `/install.sh`, `/dl/`, `/cli/token` and `/github/webhook` without a browser. None of them can get past a
+3. **Nothing signs people in before the hub.** Laptops reach the hub with their own tokens, and scripts
+   call `/install.sh`, `/dl/` and `/cli/token` without a browser. None of them can get past a
    sign-in page the platform puts in front. So don't turn on an Application Load Balancer's `authenticate-oidc`
    action, Easy Auth on Azure Container Apps or App Service, Cloudflare Access, or Google Cloud's Identity-Aware
    Proxy for the hub. The hub signs people in itself, with your identity provider.

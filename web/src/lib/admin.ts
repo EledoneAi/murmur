@@ -196,7 +196,6 @@ export interface PersonDone {
 // ---------------------------------------------------------------- settings: GET /api/admin/settings
 
 export type UpdatePolicy = 'auto' | 'notify' | 'off';
-export type ChatKind = '' | 'slack' | 'google-chat' | 'discord' | 'teams' | 'generic';
 
 /** The settings' values, by the names the settings form uses. Boxes of one entry per line are text, a line each. */
 export interface SettingsValues {
@@ -214,15 +213,6 @@ export interface SettingsValues {
   release_check: boolean;
   agreements: string;
   announce_hours: number;
-  /** Empty posts nothing. */
-  chat_webhook: string;
-  chat_kind: ChatKind;
-  wait_ping_minutes: number;
-  work_start: number;
-  work_end: number;
-  time_zone: string;
-  weekdays: boolean;
-  weekly_report: boolean;
   check_hours: number;
   /** People can ask agents questions by the way. */
   btw: boolean;
@@ -232,27 +222,14 @@ export interface SettingsValues {
 
 export interface Settings {
   settings: SettingsValues;
-  /** A GitHub webhook secret is stored. The hub never sends it. */
-  github_secret_set: boolean;
-  /** A GitHub token is stored. The hub never sends it. */
-  github_token_set: boolean;
   /** When an admin last changed the settings or who may join; null until one did. */
   updated: Stamp;
   /** That admin's handle; empty until one did. */
   updated_by: string;
 }
 
-/** What POST /api/admin/settings takes: any of the values, those left out staying as they are, and GitHub's. */
-export interface SettingsPost extends Partial<SettingsValues> {
-  /** A new webhook secret; empty or left out keeps the stored one. */
-  github_secret?: string;
-  /** A new token; empty or left out keeps the stored one. */
-  github_token?: string;
-  /** Clears the stored secret. */
-  forget_github_secret?: boolean;
-  /** Clears the stored token. */
-  forget_github_token?: boolean;
-}
+/** What POST /api/admin/settings takes: any of the values, those left out staying as they are. */
+export type SettingsPost = Partial<SettingsValues>;
 
 /** What POST /api/admin/settings answers: the settings as saved. */
 export interface SettingsSaved extends Settings {
@@ -326,7 +303,7 @@ export const getEvents = (skip = 0) => call<Events>(skip > 0 ? `/api/admin/event
 
 // ---------------------------------------------------------------- the settings form
 
-export type FieldKind = 'number' | 'text' | 'textarea' | 'choice' | 'checkbox' | 'secret';
+export type FieldKind = 'number' | 'text' | 'textarea' | 'choice' | 'checkbox';
 
 export interface Choice {
   value: string;
@@ -336,8 +313,8 @@ export interface Choice {
 }
 
 export interface SettingField {
-  /** Its name in SettingsValues; for a secret, the name a new one is sent under. */
-  name: keyof SettingsValues | 'github_secret' | 'github_token';
+  /** Its name in SettingsValues. */
+  name: keyof SettingsValues;
   /** The fieldset it belongs to: one of settingGroups' legends. */
   group: string;
   label: string;
@@ -354,28 +331,15 @@ export interface SettingField {
   pattern?: string;
   /** choice: the values, in order. */
   choices?: Choice[];
-  /** secret: the field of Settings that says one is stored, and what to say then instead of hint. */
-  setFlag?: 'github_secret_set' | 'github_token_set';
-  hintWhenSet?: string;
-  /** secret: the checkbox, shown when one is stored, that clears it. */
-  forget?: { name: 'forget_github_secret' | 'forget_github_token'; label: string };
 }
 
 /** The settings form's fieldsets, in order. */
-export const settingGroups: { legend: string; intro?: string }[] = [
+export const settingGroups: { legend: string }[] = [
   { legend: 'Sign-in' },
   { legend: 'Limits' },
   { legend: 'Overlaps' },
   { legend: 'Updates' },
   { legend: 'Agents' },
-  { legend: 'Team chat' },
-  {
-    legend: 'GitHub merge notices',
-    intro:
-      'When a pull request merges, agents whose unpushed work touches its files are told to rebase. In GitHub, add a ' +
-      'webhook for pull request events to `/github/webhook` on this hub, with the secret below, and give the hub a ' +
-      'read-only token.',
-  },
   { legend: 'Laptop checks' },
 ];
 
@@ -453,58 +417,6 @@ export const settingFields: SettingField[] = [
   {
     name: 'announce_hours', group: 'Agents', kind: 'number', min: 1, max: 720, label: 'Hours an announcement stays up',
     hint: 'Announcements to a repo reach its agents and stay on the team page this long.',
-  },
-  {
-    name: 'chat_webhook', group: 'Team chat', kind: 'text', label: 'Chat webhook',
-    placeholder: 'https://hooks.slack.com/services/…', pattern: '^https://',
-    hint:
-      'An incoming webhook address from your chat app. The hub posts there when an agent waits too long for its ' +
-      'person, and the weekly report. Empty posts nothing.',
-  },
-  {
-    name: 'chat_kind', group: 'Team chat', kind: 'choice', label: 'Chat app',
-    choices: [
-      { value: '', label: 'Choose…' },
-      { value: 'slack', label: 'Slack' },
-      { value: 'google-chat', label: 'Google Chat' },
-      { value: 'discord', label: 'Discord' },
-      { value: 'teams', label: 'Microsoft Teams' },
-      { value: 'generic', label: 'Other (JSON with a text field)' },
-    ],
-  },
-  {
-    name: 'wait_ping_minutes', group: 'Team chat', kind: 'number', min: 0, max: 1440, label: 'Minutes before a wait is posted',
-    hint: 'How long an agent waits for its person before the chat hears of it. 0 never posts waits.',
-  },
-  {
-    name: 'work_start', group: 'Team chat', kind: 'number', min: 0, max: 23, label: 'Working day starts at',
-    hint: 'Hour of the day, 0 to 23. Nothing is posted outside working hours.',
-  },
-  {
-    name: 'work_end', group: 'Team chat', kind: 'number', min: 1, max: 24, label: 'Working day ends at',
-    hint: 'Hour of the day, 1 to 24.', // and after the start: the hub refuses it otherwise
-  },
-  {
-    name: 'time_zone', group: 'Team chat', kind: 'text', label: 'Time zone',
-    hint: 'Like Europe/Paris, America/New_York or UTC.',
-  },
-  { name: 'weekdays', group: 'Team chat', kind: 'checkbox', label: 'Monday to Friday only' },
-  {
-    name: 'weekly_report', group: 'Team chat', kind: 'checkbox', label: 'Post a weekly report',
-    hint:
-      "Monday at the start of the working day: how long agents waited, the files that collided most, and " +
-      "conversations between people's agents. Team totals only.",
-  },
-  {
-    name: 'github_secret', group: 'GitHub merge notices', kind: 'secret', label: 'Webhook secret',
-    hint: 'None yet.', setFlag: 'github_secret_set', hintWhenSet: 'A secret is set. Type a new one to replace it.',
-    forget: { name: 'forget_github_secret', label: 'Forget the secret' },
-  },
-  {
-    name: 'github_token', group: 'GitHub merge notices', kind: 'secret', label: 'Read-only token',
-    hint: 'A fine-grained token with read access to pull requests of your repositories.',
-    setFlag: 'github_token_set', hintWhenSet: 'A token is set. Type a new one to replace it.',
-    forget: { name: 'forget_github_token', label: 'Forget the token' },
   },
   {
     name: 'check_hours', group: 'Laptop checks', kind: 'number', min: 0, max: 720, label: 'Hours between checks',

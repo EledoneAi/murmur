@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -515,9 +514,9 @@ func TestOriginAsBrowsersWriteIt(t *testing.T) {
 	}
 }
 
-// Every post is read up to 256 KB and GitHub's events up to 2 MB: anything larger is refused and does nothing.
+// Every post is read up to 256 KB: anything larger is refused and does nothing.
 func TestPostsAreCapped(t *testing.T) {
-	tm := newTeam(t, Config{Seed: seed(func(s *Settings) { s.GitHubWebhookSecret = "s3cret" })}, nil)
+	tm := newTeam(t, Config{}, nil)
 	alice := connect(t, tm.url, "tok-alice", protocol.Agent{Name: "a1", Status: protocol.StatusIdle})
 	pad := strings.Repeat("a", 300<<10)
 	if status, out := sendFrom(t, tm.bob, tm.url, "alice/a1", pad); status == http.StatusOK || out["ok"] == true {
@@ -537,10 +536,6 @@ func TestPostsAreCapped(t *testing.T) {
 			t.Errorf("300 KB to %s: %d", path, resp.StatusCode)
 		}
 	}
-	big := []byte(`{"action":"closed","pad":"` + strings.Repeat("a", 3<<20) + `"}`)
-	if got := deliver(t, tm.url, "pull_request", sign("s3cret", big), big); got != http.StatusRequestEntityTooLarge {
-		t.Errorf("a 3 MB event: %d", got)
-	}
 	tm.h.mu.Lock()
 	revoked := tm.h.devices["d-bob"].Revoked
 	tm.h.mu.Unlock()
@@ -548,40 +543,6 @@ func TestPostsAreCapped(t *testing.T) {
 		t.Fatal("a post over the cap revoked a laptop")
 	}
 	alice.quiet(func(f protocol.Frame) bool { return f.T == protocol.FrameMsg })
-}
-
-// The hub sends its GitHub token only over https to GitHub's API hosts, whatever address a signed event names.
-func TestMergedFilesStayOnGitHub(t *testing.T) {
-	var asked atomic.Int32
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { asked.Add(1); _, _ = io.WriteString(w, "[]") }))
-	defer srv.Close()
-	old := githubClient
-	githubClient = srv.Client()
-	t.Cleanup(func() { githubClient = old })
-	host := strings.TrimPrefix(srv.URL, "https://")
-	for _, repo := range []string{"https://" + host + "/repos/acme/api", "http://api.github.com/repos/acme/api",
-		"https://api.github.com.evil.example/repos/acme/api", "https://api.github.com@" + host + "/repos/acme/api",
-		"https://api.github.com:443/repos/acme/api", "//api.github.com/repos/acme/api", "api.github.com/repos/acme/api", ""} {
-		var ev prEvent
-		ev.Repo.URL, ev.PR.Number = repo, 7
-		if _, err := mergedFiles(context.Background(), ev, "ghtok", []string{"api.github.com"}); err == nil {
-			t.Errorf("the token went to %q", repo)
-		}
-	}
-	var ev prEvent
-	ev.Repo.URL, ev.PR.Number = "https://"+host+"/repos/acme/api", 0
-	if _, err := mergedFiles(context.Background(), ev, "ghtok", []string{host}); err == nil {
-		t.Error("a pull request without a number")
-	}
-	for _, repo := range []string{"https://" + host + "/user", "https://" + host + "/repos/acme/api?x=", "https://" + host + "/repos/acme/api#x"} {
-		ev.Repo.URL, ev.PR.Number = repo, 7
-		if _, err := mergedFiles(context.Background(), ev, "ghtok", []string{host}); err == nil {
-			t.Errorf("the token went to %q", repo)
-		}
-	}
-	if n := asked.Load(); n != 0 {
-		t.Fatalf("%d requests left the hub", n)
-	}
 }
 
 // Settings out of bounds are refused, naming the setting, and leave the team as it was.
@@ -593,13 +554,12 @@ func TestSettingsOutOfBounds(t *testing.T) {
 		value any
 	}{
 		{"token_days", -1}, {"sends_per_minute", -5}, {"loop_max", 0}, {"loop_minutes", 0}, {"max_agents", 0}, {"max_laptops", 0},
-		{"max_laptops", 1 << 40}, {"downloads_per_hour", 0}, {"check_hours", -1}, {"wait_ping_minutes", -1}, {"work_start", -1},
-		{"work_end", 25}, {"announce_hours", 0}, {"token_days", json.Number("99999999999999999999")}, {"loop_max", json.Number("1e30")},
+		{"max_laptops", 1 << 40}, {"downloads_per_hour", 0}, {"check_hours", -1}, {"announce_hours", 0},
+		{"token_days", json.Number("99999999999999999999")}, {"loop_max", json.Number("1e30")},
 		{"min_version", "1.4"}, {"min_version", "1.4.0-rc.1"}, {"min_version", "1.4.0.0"}, {"min_version", "v"},
 		{"min_version", "20.0.3"}, {"min_version", "v2.0.4"}, {"min_version", "2.1.0"},
 		{"ignored_paths", "["}, {"ignored_paths", "ok/**\n\\"}, {"ignored_paths", "a/[/**"},
-		{"time_zone", "../../../etc/passwd"}, {"chat_webhook", "javascript:alert(1)"}, {"chat_webhook", "http://169.254.169.254/"},
-		{"chat_kind", "Slack"}, {"update_policy", ""}, {"update_policy", "AUTO"},
+		{"update_policy", ""}, {"update_policy", "AUTO"},
 	} {
 		status, p := tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]any{c.field: c.value}, nil)
 		if status != http.StatusBadRequest || p.Field != c.field {

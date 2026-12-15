@@ -27,7 +27,7 @@ func (c checkout) key() string { return cmp.Or(c.agent.Tree, c.addr()) }
 const perFile = 32
 
 // overlapIndex maps each file an online agent changes, by repo, to the checkouts changing it. The hub builds it
-// once per roster push, outside its lock, and answers the consoles' overlaps, laptops' checks and the weekly counts
+// once per roster push, outside its lock, and answers the consoles' overlaps and laptops' checks
 // from it.
 type overlapIndex struct {
 	files map[string][]*checkout // lower-case repo + "\x00" + path

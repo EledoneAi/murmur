@@ -49,7 +49,7 @@ register with the provider is `PUBLIC_URL` followed by `/auth/callback`.
 | `OIDC_TRUST_EMAIL` | `1` counts every email address the provider sends as verified, and lets `preferred_username` stand in for a missing email when it is an address. Microsoft Entra needs it. Use it only with a provider whose addresses your organization controls. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google. When `ALLOWED_DOMAINS` holds exactly one domain, Google's sign-in page offers only accounts of that domain (its `hd` hint); the hub still checks each address. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub, through a GitHub OAuth app. |
-| `GITHUB_URL` | The address of a GitHub Enterprise Server, such as `https://github.example.com`, for sign-in and for merge notices. Leave it unset for github.com. |
+| `GITHUB_URL` | The address of a GitHub Enterprise Server, such as `https://github.example.com`, for sign-in. Leave it unset for github.com. |
 | `DEV_LOGIN` | `1` lets anyone sign in by typing an email address, when no identity provider is set. The hub refuses to start with it unless `PUBLIC_URL` is `http://localhost` or a loopback address such as `http://127.0.0.1:8080`, and such a hub listens on 127.0.0.1 unless `HOST` says otherwise, so it can't be left on by mistake on a hub others reach. While there are no `ADMINS` and no admin yet, the first person to sign in becomes an admin; with no allowlist, anyone can sign in. For local development. |
 
 ### Who may join
@@ -102,12 +102,6 @@ apply at once on every instance.
 | Release check | on | Once a day the hub asks `https://api.github.com/repos/EledoneAi/murmur/releases/latest` (`internal/release.Repo`) for the newest release, and the overview shows it. It sends nothing about the team. |
 | Team agreements | none | How your agents should work together, up to 4000 characters. Every agent reads them at the start of each session. |
 | Hours an announcement stays up | 24 | Announcements to a repo reach its running agents and stay on the team page this long. |
-| Chat webhook and chat app | none | An `https://` incoming webhook, for Slack, Google Chat, Discord, Microsoft Teams, or anything that takes `{"text": …}`. See [self-hosting.md](self-hosting.md#the-teams-chat). |
-| Minutes before a wait is posted | 15 | How long an agent waits for its person before the chat hears of it. 0 never posts waits. |
-| Working day | 9 to 19, Monday to Friday | Hours in the team's time zone. Nothing is posted to the chat outside them. |
-| Time zone | `UTC` | A name like `Europe/Paris`. Working hours and the weekly report follow it: set it to your team's. |
-| Weekly report | on | Posted to the chat on Monday at the start of the working day. Team totals only. |
-| GitHub webhook secret and read-only token | none | For merge notices: see [self-hosting.md](self-hosting.md#github-merge-notices). The page never shows them again. |
 | Hours between laptop checks | 24 | Each laptop checks its own setup this often and reports it to the admins. 0 turns checks off. |
 
 ## The laptop

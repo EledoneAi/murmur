@@ -137,6 +137,11 @@ func (e *teamEvent) event(me string) net.Buffers {
 	return net.Buffers{append(append(b, mustJSON(mine(e.running, me))...), ','), e.shared, []byte("}")}
 }
 
+// waitingFor says whether an agent waits for its person: to answer it, or to approve a tool.
+func waitingFor(a protocol.Agent) bool {
+	return a.Status == protocol.StatusWaiting || a.Needs != ""
+}
+
 // pageOrder puts people with a waiting agent first, and their waiting agents first, and keeps only links a page
 // may show. The page tells a person's agents apart by name: of two with one name, on two laptops, it gets the first.
 func pageOrder(people []protocol.Person) []protocol.Person {

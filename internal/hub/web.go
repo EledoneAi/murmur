@@ -53,7 +53,6 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("GET /dl/version", h.version)
 	mux.HandleFunc("GET /dl/{file}", h.distFile)
 	mux.HandleFunc("GET /ws", h.serveWS)
-	mux.HandleFunc("POST /github/webhook", h.githubWebhook)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	mux.HandleFunc("GET /", h.notFound)
 	return h.sameOrigin(mux)
@@ -64,9 +63,7 @@ func (h *Hub) Handler() http.Handler {
 func (h *Hub) sameOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
-			if r.URL.Path != "/github/webhook" { // which reads its own, larger, events
-				r.Body = http.MaxBytesReader(w, r.Body, 256<<10) // no form or laptop request comes near it
-			}
+			r.Body = http.MaxBytesReader(w, r.Body, 256<<10) // no form or laptop request comes near it
 			origin := r.Header.Get("Origin")
 			if origin == "" {
 				if ref, err := url.Parse(r.Header.Get("Referer")); err == nil && ref.Host != "" {
