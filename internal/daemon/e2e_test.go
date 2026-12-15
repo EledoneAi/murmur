@@ -150,6 +150,7 @@ func (tm *team) run(d *Daemon, token string, sessions ...*session) *wire {
 type wire struct {
 	url   string
 	stop  func()
+	down  atomic.Bool // refuses new connections: the laptop can't get back
 	mu    sync.Mutex
 	conns []net.Conn
 }
@@ -168,7 +169,7 @@ func (tm *team) wire() *wire {
 				return
 			}
 			hub, err := net.Dial("tcp", tm.srv.Listener.Addr().String())
-			if err != nil {
+			if err != nil || w.down.Load() {
 				c.Close()
 				continue
 			}
@@ -193,6 +194,16 @@ func (w *wire) cut() {
 		c.Close()
 	}
 	w.conns = nil
+}
+
+// reconnected waits until d, whose connection was out, is online on a new connection.
+func (tm *team) reconnected(d *Daemon, out chan protocol.Frame) {
+	tm.t.Helper()
+	tm.until("laptop "+d.me.Handle+" back online", func() bool {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.out != nil && d.out != out && d.state == "online"
+	})
 }
 
 // until waits up to five seconds for ok.
@@ -859,8 +870,8 @@ func TestE2EBtwOwnAgentOnAnotherLaptop(t *testing.T) {
 	}
 }
 
-// The asking laptop reconnects while a copy answers its question: it asks again, the agent's laptop answers from what
-// it has, saying the question is being answered, and the copy runs once.
+// The asking laptop reconnects while a copy answers its question: it doesn't ask again, the copy runs once, and the
+// answer reaches the new connection.
 func TestE2EBtwAskerReconnects(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, net := tm.btwLaptop("alice", "tok-alice")
@@ -872,11 +883,12 @@ func TestE2EBtwAskerReconnects(t *testing.T) {
 	f.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
 	tm.until("bob's copy runs", func() bool { return len(f.questions()) == 1 })
-	if a := asideOf(alice, "q1", true); a.Note != "" {
-		t.Fatalf("before the reconnect: %+v", a)
-	}
+	alice.mu.Lock()
+	old := alice.out
+	alice.mu.Unlock()
 	net.cut()
-	tm.stands(alice, "q1", true, "alice asked again, and bob answered from what he has", func(a aside) bool { return a.Note == "being answered" })
+	tm.reconnected(alice, old)
+	alice.btwTick(0)
 	f.gate <- struct{}{}
 	if a := tm.stands(alice, "q1", true, "alice has the answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: what are you stuck on?" {
 		t.Fatalf("after the reconnect: %+v", a)
@@ -886,44 +898,32 @@ func TestE2EBtwAskerReconnects(t *testing.T) {
 	}
 }
 
-// The owner's laptop quits before its answer leaves, and its daemon starts again: the asker, connected all along, asks
-// again on its two-minute timer, and the new daemon answers from its history, without a second copy.
-func TestE2EBtwOwnerRestarts(t *testing.T) {
+// The owner's laptop loses its connection while its copy answers: the answer waits, and goes once the laptop is back.
+func TestE2EBtwOwnerReconnects(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, _ := tm.btwLaptop("alice", "tok-alice")
-	bob := newDaemon("bob")
-	f := fakeAskers(bob)
-	bob.btwAnswers = ipc.BtwAuto
-	bob.loadHistory() // the only laptop here with a history: they share MURMUR_HOME
-	net := tm.run(bob, "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
+	bob, f, net := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
+	if err := bob.setBtwAnswers(ipc.BtwAuto); err != nil {
+		t.Fatal(err)
+	}
 	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
 	f.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
 	tm.until("bob's copy runs", func() bool { return len(f.questions()) == 1 })
-	net.stop()
+	net.down.Store(true)
+	net.cut()
 	tm.until("bob's laptop is offline", func() bool { bob.mu.Lock(); defer bob.mu.Unlock(); return bob.out == nil })
 	f.gate <- struct{}{} // the copy answers, with no hub to hear it
 	tm.stands(bob, "q1", false, "bob has the answer", func(a aside) bool { return a.State == ipc.AsideAnswered })
-	bob.mu.Lock()
-	bob.hist.Close()
-	bob.mu.Unlock()
-
-	again := newDaemon("bob")
-	f2 := fakeAskers(again)
-	again.btwAnswers = ipc.BtwAuto
-	again.loadHistory()
-	t.Cleanup(func() { again.hist.Close() })
-	tm.run(again, "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	time.Sleep(100 * time.Millisecond)
 	if a := asideOf(alice, "q1", true); a.State != ipc.AsideAsking {
-		t.Fatalf("before alice asks again: %+v", a)
+		t.Fatalf("before bob is back: %+v", a)
 	}
-	alice.btwTick(0) // two minutes later
+	net.down.Store(false)
 	if a := tm.stands(alice, "q1", true, "alice has the answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: what are you stuck on?" {
-		t.Fatalf("after bob's restart: %+v", a)
+		t.Fatalf("after bob's laptop is back: %+v", a)
 	}
-	if len(f.questions()) != 1 || len(f2.questions()) != 0 {
-		t.Fatalf("copies: %d before the restart, %d after", len(f.questions()), len(f2.questions()))
+	if n := len(f.questions()); n != 1 {
+		t.Fatalf("%d copies", n)
 	}
 }
 
@@ -964,46 +964,37 @@ func TestE2EBtwAgentAsksAgent(t *testing.T) {
 	}
 }
 
-// The hub restarts while a question waits for its person's go, and the asking laptop is back before the agent's: the
-// question asked again waits, in a note, rather than failing for an agent that isn't running, and gets its answer once
-// the agent's laptop is back.
+// The hub restarts while a question waits for its person's go: the new hub knows nothing of it, and the answer still
+// reaches the asker once the person shares it. Nothing asks the question again.
 func TestE2EBtwHubRestarts(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, _ := tm.btwLaptop("alice", "tok-alice")
-	bob := newDaemon("bob")
-	f := fakeAskers(bob)
-	bob.loadHistory() // the only laptop here with a history: they share MURMUR_HOME
-	net := tm.run(bob, "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
+	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
 	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
 	tm.stands(bob, "q1", false, "bob's answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld })
-	net.stop()
-	tm.until("bob's laptop is offline", func() bool { bob.mu.Lock(); defer bob.mu.Unlock(); return bob.out == nil })
+	tm.stands(alice, "q1", true, "alice hears it waits for bob", func(a aside) bool { return a.Note == "answered; waits for bob to share it" })
+	alice.mu.Lock()
+	oldAlice := alice.out
+	alice.mu.Unlock()
 	bob.mu.Lock()
-	bob.hist.Close()
+	oldBob := bob.out
 	bob.mu.Unlock()
 
 	tm.restart()
-	tm.stands(alice, "q1", true, "alice hears bob's laptop is away", func(a aside) bool {
-		return a.Note == "bob's laptop is away; murmur asks again until it is back"
-	})
-	if a := asideOf(alice, "q1", true); a.State != ipc.AsideAsking {
-		t.Fatalf("while bob's laptop is away: %+v", a)
-	}
-	again := newDaemon("bob")
-	f2 := fakeAskers(again)
-	again.loadHistory()
-	t.Cleanup(func() { again.hist.Close() })
-	tm.run(again, "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
+	tm.reconnected(alice, oldAlice)
+	tm.reconnected(bob, oldBob)
 	alice.btwTick(0) // two minutes later
-	tm.stands(alice, "q1", true, "alice hears the answer waits for bob", func(a aside) bool { return a.Note == "answered; waits for bob to share it" })
-	if r := call(again, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
+	if a := asideOf(alice, "q1", true); a.State != ipc.AsideAsking {
+		t.Fatalf("after the hub's restart: %+v", a)
+	}
+	if r := call(bob, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
 		t.Fatalf("approve: %+v", r)
 	}
 	if a := tm.stands(alice, "q1", true, "alice has the answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: what are you stuck on?" {
 		t.Fatalf("after the hub's restart: %+v", a)
 	}
-	if len(f.questions()) != 1 || len(f2.questions()) != 0 {
-		t.Fatalf("copies: %d before, %d after", len(f.questions()), len(f2.questions()))
+	if n := len(f.questions()); n != 1 {
+		t.Fatalf("%d copies", n)
 	}
 }
