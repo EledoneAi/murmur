@@ -41,7 +41,7 @@ COMPOSE_DEV := MURMUR_IMAGE=$(IMAGE) PUBLIC_URL=http://localhost DEV_LOGIN=1 \
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test race bench lint vuln fmt dev dev-dist laptop web web-dev demo compat image snapshot \
+.PHONY: help build test race bench lint vuln fmt dev dev-dist laptop web web-dev demo compat image image-litestream snapshot \
 	compose-up compose-down services services-down integration clean
 
 help: ## List the targets
@@ -113,8 +113,7 @@ image: ## Build the hub image from source, tagged IMAGE (default murmur-hub:dev)
 	docker build -f deploy/docker/Dockerfile --build-arg GO_VERSION=$(GO_VERSION) --build-arg VERSION=$(VERSION) \
 		-t $(IMAGE) .
 
-.PHONY: image-litestream
-image-litestream: ## Build the hub image with Litestream from source, tagged IMAGE-litestream (deploy/litestream)
+image-litestream: ## Build the hub image with Litestream from source, tagged IMAGE-litestream (docs/self-hosting.md)
 	docker build -f deploy/docker/Dockerfile --target litestream --build-arg GO_VERSION=$(GO_VERSION) \
 		--build-arg VERSION=$(VERSION) -t $(IMAGE)-litestream .
 

@@ -75,8 +75,8 @@ data survives a reinstall; delete it yourself when you mean to. Give it a block 
 clusters), not NFS or another network file system: sqlite isn't safe there.
 
 To keep a copy off the cluster, use the `-litestream` image, with this volume still on: it copies the sqlite file
-to object storage as it changes ([deploy/litestream](../../litestream#kubernetes)). Never run it without the volume,
-on an `emptyDir`.
+to object storage as it changes ([Litestream](../../../docs/self-hosting.md#sqlite-with-litestream)). Never run it
+without the volume, on an `emptyDir`.
 
 With sqlite, the chart uses the `Recreate` strategy, whatever `replicaCount` says: during an upgrade the old pod
 stops, letting go of the sqlite file and its ReadWriteOnce volume, before the new one starts. Laptops reconnect a few

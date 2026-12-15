@@ -12,8 +12,8 @@
 #   MURMUR_RELEASE_KEY=<private key> docker build --secret id=release_key,env=MURMUR_RELEASE_KEY \
 #     --build-arg RELEASE_PUBKEY=<public key> -f deploy/docker/Dockerfile -t murmur-hub .
 #
-# Releases don't use this file: GoReleaser builds the published image from its own binaries with Dockerfile.release,
-# and its -litestream variant with Dockerfile.litestream. Here, --target litestream builds that variant.
+# The hub image of a release is built by GoReleaser from its own binaries with Dockerfile.release. The release workflow
+# builds the Litestream variant from this file, with --target litestream.
 
 ARG GO_VERSION=1.27.5
 
@@ -69,12 +69,12 @@ EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/murmur-hub"]
 
 # The same hub with Litestream, which copies the sqlite file to object storage as it changes and restores it when a
-# new container starts without one (deploy/litestream). Build it with --target litestream. Litestream's image is a
-# static binary; keep the version in step with Dockerfile.litestream.
+# new container starts without one (docs/self-hosting.md). Build it with --target litestream. Litestream's image
+# carries a static binary for each platform.
 FROM hub AS litestream
 COPY --from=docker.io/litestream/litestream:0.5.17@sha256:4b02b9859a6b6b4087d8b8944e15f7e984bd7957cba322bbeee38b0e27b9656a \
      /usr/local/bin/litestream /usr/local/bin/litestream
-COPY deploy/litestream/litestream.yml /etc/litestream.yml
+COPY deploy/docker/litestream.yml /etc/litestream.yml
 ENTRYPOINT ["/usr/local/bin/litestream", "replicate", "-restore-if-db-not-exists", "-exec", "/usr/local/bin/murmur-hub"]
 
 # Without --target, the build ends here: the plain hub.
