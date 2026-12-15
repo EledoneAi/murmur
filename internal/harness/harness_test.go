@@ -9,31 +9,31 @@ import (
 	"testing"
 )
 
-// murmur finds its own hook entries by their exact command, this version's or 1.0.1's, and nobody else's.
+// murmur finds its own hook entries by their exact command, and nobody else's.
 func TestOurs(t *testing.T) {
-	for cmd, want := range map[string][2]bool{ // ours, current
-		"/opt/homebrew/bin/murmur hook claude start":               {true, true},
-		"'/Users/a b/bin/murmur' hook codex before-tool":           {true, true},
-		`'/Users/it'\''s/murmur' hook gemini stop`:                 {true, true},
-		"/home/me/.local/bin/murmur hook copilot end || true":      {true, true},
-		"murmur hook cursor after-tool":                            {true, true},
-		"/opt/homebrew/bin/murmur hook antigravity prompt || true": {true, true},
-		"/usr/local/bin/murmur hook start":                         {true, false}, // 1.0.1
-		"/usr/local/bin/murmur hook notify":                        {true, false},
-		"/usr/local/bin/murmur hook prompt":                        {false, false},
-		"/opt/murmur-tools/run hook start":                         {false, false},
-		"/opt/notmurmur hook claude start":                         {false, false},
-		"echo murmur hook claude start":                            {false, false},
-		"/opt/homebrew/bin/murmur hook claude start; rm -rf ~":     {false, false},
-		"/opt/homebrew/bin/murmur hook nobody start":               {false, false},
-		"python3 ~/.claude/hooks/murmur-notify.py hook started":    {false, false},
+	for cmd, want := range map[string]bool{
+		"/opt/homebrew/bin/murmur hook claude start":               true,
+		"'/Users/a b/bin/murmur' hook codex before-tool":           true,
+		`'/Users/it'\''s/murmur' hook gemini stop`:                 true,
+		"/home/me/.local/bin/murmur hook copilot end || true":      true,
+		"murmur hook cursor after-tool":                            true,
+		"/opt/homebrew/bin/murmur hook antigravity prompt || true": true,
+		"/usr/local/bin/murmur hook start":                         false, // 1.0.1's, which named no harness
+		"/usr/local/bin/murmur hook notify":                        false,
+		"/usr/local/bin/murmur hook prompt":                        false,
+		"/opt/murmur-tools/run hook start":                         false,
+		"/opt/notmurmur hook claude start":                         false,
+		"echo murmur hook claude start":                            false,
+		"/opt/homebrew/bin/murmur hook claude start; rm -rf ~":     false,
+		"/opt/homebrew/bin/murmur hook nobody start":               false,
+		"python3 ~/.claude/hooks/murmur-notify.py hook started":    false,
 	} {
-		if got := [2]bool{Ours(cmd), Current(cmd)}; got != want {
-			t.Errorf("%q: ours, current = %v, want %v", cmd, got, want)
+		if got := Ours(cmd); got != want {
+			t.Errorf("%q: ours = %v, want %v", cmd, got, want)
 		}
 	}
 	for _, exe := range []string{"/opt/homebrew/bin/murmur", "/Users/a b/murmur", "/tmp/it's/murmur", "/x\ty/murmur", "/x\ny/murmur"} {
-		if cmd := ShellQuote(exe) + " hook claude start"; !Current(cmd) {
+		if cmd := ShellQuote(exe) + " hook claude start"; !Ours(cmd) {
 			t.Errorf("join's own command for %q isn't recognised: %q", exe, cmd)
 		}
 	}
@@ -106,7 +106,7 @@ func TestReplace(t *testing.T) {
 	g := func(cmd string) json.RawMessage {
 		return Marshal(map[string]any{"hooks": []any{map[string]string{"command": cmd}}})
 	}
-	theirs1, old, theirs2 := g("a.sh"), g("/opt/murmur hook start"), g("b.sh")
+	theirs1, old, theirs2 := g("a.sh"), g("/usr/local/bin/murmur hook claude start"), g("b.sh")
 	ours := g("/opt/murmur hook claude start")
 	got, had := Replace([]json.RawMessage{theirs1, old, theirs2, g("/opt/murmur hook claude start")}, ours)
 	if !had || len(got) != 3 || string(got[0]) != string(theirs1) || string(got[1]) != string(ours) || string(got[2]) != string(theirs2) {

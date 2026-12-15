@@ -352,14 +352,8 @@ func inCopy() bool { return os.Getenv("MURMUR_BTW") != "" }
 
 // hook answers a coding tool's hook, except a copy's.
 func hook(args []string) {
-	switch {
-	case inCopy():
-	case len(args) > 2:
+	if len(args) > 2 && !inCopy() {
 		hookFor(args[1], args[2])
-	default:
-		// an older version's hook, which names no harness: it answers nothing, but this version's daemon, once it
-		// runs, sets the laptop's hooks up again
-		_ = ipc.EnsureDaemon()
 	}
 }
 

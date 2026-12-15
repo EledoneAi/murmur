@@ -280,9 +280,6 @@ func StripComments(b []byte) []byte {
 // murmur's.
 func OurGroup(group json.RawMessage) bool { return groupHas(group, Ours) }
 
-// CurrentGroup says whether a group of hooks holds one of murmur's in this version's form.
-func CurrentGroup(group json.RawMessage) bool { return groupHas(group, Current) }
-
 // groupHas says whether a group of hooks, or a flat entry {command} or {bash}, has a command that is.
 func groupHas(entry json.RawMessage, is func(string) bool) bool {
 	var g struct {
@@ -306,11 +303,6 @@ func groupHas(entry json.RawMessage, is func(string) bool) bool {
 // HasOurs says whether any event in a hooks object holds one of murmur's hooks, in a Claude-style group or as a
 // flat entry.
 func HasOurs(hooks Object) bool { return hasEntry(hooks, Ours) }
-
-// HasOld says whether any event in a hooks object holds a hook of murmur's in 1.0.1's form, which runs nothing now.
-func HasOld(hooks Object) bool {
-	return hasEntry(hooks, func(c string) bool { return Ours(c) && !Current(c) })
-}
 
 func hasEntry(hooks Object, is func(string) bool) bool {
 	for _, f := range hooks {

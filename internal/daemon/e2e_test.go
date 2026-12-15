@@ -329,7 +329,7 @@ func TestE2EEditCheck(t *testing.T) {
 	tm.pause() // no hub: the edit goes ahead
 	tm.until("alice offline", func() bool { alice.mu.Lock(); defer alice.mu.Unlock(); return alice.out == nil })
 	alice.mu.Lock()
-	alice.byPIDLocked(alice.pidOfAgentLocked("a1")).warned = nil // as in a new conversation
+	alice.byNameLocked("a1").warned = nil // as in a new conversation
 	alice.mu.Unlock()
 	if why := alice.edit("conv-a", "/work/a1/api/routes.go"); why != "" {
 		t.Fatalf("without a hub: %q", why)
@@ -457,10 +457,8 @@ func (d *Daemon) pidOfAgent(name string) int {
 }
 
 func (d *Daemon) pidOfAgentLocked(name string) int {
-	for _, s := range d.sessions {
-		if s.name == name {
-			return s.pid
-		}
+	if s := d.byNameLocked(name); s != nil {
+		return s.pid
 	}
 	return 0
 }

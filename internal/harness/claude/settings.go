@@ -130,7 +130,7 @@ func SetupState(path string) (hooks bool, perms []string, inbound string) {
 	for _, ev := range hookEvents {
 		var groups []json.RawMessage
 		_ = json.Unmarshal(o.Sub("hooks").Get(ev), &groups)
-		hooks = hooks && slices.ContainsFunc(groups, harness.CurrentGroup)
+		hooks = hooks && slices.ContainsFunc(groups, harness.OurGroup)
 	}
 	var allow []string
 	_ = json.Unmarshal(o.Sub("permissions").Get("allow"), &allow)
@@ -139,12 +139,8 @@ func SetupState(path string) (hooks bool, perms []string, inbound string) {
 	return hooks, perms, inbound
 }
 
-// permsCheck is doctor's check of the tool permissions settings.json holds. Only btw's missing is a settings.json an
-// older version set up, which the next setup completes.
+// permsCheck is doctor's check of the tool permissions settings.json holds.
 func permsCheck(perms []string) protocol.Check {
-	if len(perms) == len(toolPermissions)-1 && !slices.Contains(perms, btwPermission) {
-		return protocol.Check{Name: "Permissions", OK: true, Detail: "who, send allowed; btw from the next setup, or run murmur join"}
-	}
 	return harness.Check(len(perms) == len(toolPermissions), "Permissions", "who, send, btw allowed", "missing: run murmur join")
 }
 

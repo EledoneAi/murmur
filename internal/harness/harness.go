@@ -371,22 +371,14 @@ func ShellQuote(s string) string {
 }
 
 // hookCommand is murmur's hook command as join writes it: the murmur binary, quoted when its path needs it, hook,
-// the harness and the event. 1.0.1 wrote it without the harness, for Claude Code's start, edit and notify. Copilot's
-// and Antigravity's end with || true, so a missing binary never refuses a tool.
+// the harness and the event. Copilot's and Antigravity's end with || true, so a missing binary never refuses a tool.
 var hookCommand = regexp.MustCompile(`^('(?:[^']|'\\'')*/murmur'|[^\s'"]*/murmur|murmur) hook ` +
-	`(?:(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (start|prompt|before-tool|after-tool|stop|needs|end|edit|notify)|(start|edit|notify))` +
+	`(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (?:start|prompt|before-tool|after-tool|stop|needs|end|edit|notify)` +
 	`( \|\| true)?$`)
 
-// Ours says whether a hook command is one of murmur's, as this version or 1.0.1 wrote it. Join, uninstall and the
-// setup after an update find their own entries by it.
+// Ours says whether a hook command is one of murmur's. Join, uninstall and the setup after an update find their own
+// entries by it.
 func Ours(command string) bool { return hookCommand.MatchString(strings.TrimSpace(command)) }
-
-// Current says whether a hook command is murmur's in this version's form, which names its harness. A command of
-// 1.0.1's form runs nothing now: the daemon sets the harness up again after an update.
-func Current(command string) bool {
-	m := hookCommand.FindStringSubmatch(strings.TrimSpace(command))
-	return m != nil && m[2] != ""
-}
 
 // Gone is the murmur binary one of murmur's hooks in a hooks object runs when it isn't there any more, moved or
 // deleted with an old install, or "": each such hook fails, and nothing but doctor says so.

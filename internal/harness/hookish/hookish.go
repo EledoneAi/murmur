@@ -8,6 +8,7 @@ package hookish
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -366,9 +367,8 @@ const offFix = "murmur's hooks are turned off in Antigravity: turn them on in /h
 func (s *Spec) Checks() []protocol.Check {
 	fix := "missing: run murmur join"
 	current := s.Connected()
-	if o, _, err := harness.ReadObject(s.hooksPath()); err == nil && harness.HasOld(s.ours(o)) {
-		current, fix = false, "an older murmur's, which this version doesn't run: run murmur join, then restart your sessions"
-	} else if gone := harness.Gone(s.ours(o)); gone != "" {
+	o, _, _ := harness.ReadObject(s.hooksPath())
+	if gone := harness.Gone(s.ours(o)); gone != "" {
 		current, fix = false, "they run "+config.Tildify(gone)+", which isn't there any more: run murmur join"
 	} else if current && s.off() {
 		current, fix = false, offFix
@@ -503,8 +503,8 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 			}
 		}
 	}
-	ev := harness.Event{Kind: kind, Harness: s.name, SessionID: firstOf(in.SessionID, in.SessionCamel, in.Conversation, in.ConversationID),
-		Cwd: in.Cwd, Transcript: firstOf(in.Transcript, in.TranscriptPath), Tool: firstOf(in.Tool, in.ToolCamel, in.ToolCall.Name)}
+	ev := harness.Event{Kind: kind, Harness: s.name, SessionID: cmp.Or(in.SessionID, in.SessionCamel, in.Conversation, in.ConversationID),
+		Cwd: in.Cwd, Transcript: cmp.Or(in.Transcript, in.TranscriptPath), Tool: cmp.Or(in.Tool, in.ToolCamel, in.ToolCall.Name)}
 	for _, h := range s.hooks {
 		if h.kind == kind {
 			ev.Carries = h.carries
@@ -607,15 +607,6 @@ func exactArgs(input json.RawMessage, names ...string) (map[string]json.RawMessa
 		}
 	}
 	return args, ok
-}
-
-func firstOf(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 // Answer prints murmur's text in the harness's dialect.

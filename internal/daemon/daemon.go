@@ -789,16 +789,6 @@ func (d *Daemon) byIDLocked(id string) *session {
 	return nil
 }
 
-// byPIDLocked finds a session that the harness process pid runs.
-func (d *Daemon) byPIDLocked(pid int) *session {
-	for _, s := range d.sessions {
-		if s.pid == pid {
-			return s
-		}
-	}
-	return nil
-}
-
 // ---------------------------------------------------------------- publishing
 
 func (d *Daemon) publishLoop() {

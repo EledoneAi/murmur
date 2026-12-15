@@ -2,6 +2,7 @@ package harness
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"os/exec"
 	"path/filepath"
@@ -59,7 +60,7 @@ func (in toolInput) command() string {
 	}
 	var argv []string
 	_ = json.Unmarshal(in.Command, &argv)
-	return firstOf(strings.Join(argv, " "), in.CommandLine)
+	return cmp.Or(strings.Join(argv, " "), in.CommandLine)
 }
 
 func (in toolInput) file() string {
@@ -87,7 +88,7 @@ func CallOf(cwd, tool string, input json.RawMessage) (Call, []string) {
 		c.Doing, c.Shell = Running(cmd), Shell(cmd)
 	case protocol.KindEdit:
 		if tool == "apply_patch" || in.Patch != "" {
-			edits = PatchFiles(cwd, firstOf(in.Patch, in.Input, in.command()))
+			edits = PatchFiles(cwd, cmp.Or(in.Patch, in.Input, in.command()))
 		} else if f := in.file(); f != "" {
 			edits = []string{Abs(cwd, f)}
 		}
@@ -105,7 +106,7 @@ func CallOf(cwd, tool string, input json.RawMessage) (Call, []string) {
 			c.Doing = "Reading " + filepath.Base(f)
 		}
 		c.Dirs = Dirs(cwd, in.file())
-		if dir := firstOf(in.DirPath, in.Directory, in.SearchDir); dir != "" {
+		if dir := cmp.Or(in.DirPath, in.Directory, in.SearchDir); dir != "" {
 			c.Dirs = append(c.Dirs, Abs(cwd, dir))
 		}
 	case protocol.KindWeb:
@@ -130,15 +131,6 @@ func CallOf(cwd, tool string, input json.RawMessage) (Call, []string) {
 		}
 	}
 	return c, edits
-}
-
-func firstOf(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
 }
 
 // PatchFiles are the files a patch in Codex's format adds, changes, deletes or moves to, absolute.

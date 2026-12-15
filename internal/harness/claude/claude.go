@@ -120,9 +120,8 @@ func (Claude) Checks() []protocol.Check {
 	hooks, perms, _ := SetupState(path)
 	note := InboundNote(path)
 	fix := "missing: run murmur join"
-	if o, _, err := harness.ReadObject(path); err == nil && harness.HasOld(o.Sub("hooks")) {
-		fix = "an older murmur's, which this version doesn't run: run murmur join, then restart your sessions"
-	} else if gone := harness.Gone(o.Sub("hooks")); gone != "" {
+	o, _, _ := harness.ReadObject(path)
+	if gone := harness.Gone(o.Sub("hooks")); gone != "" {
 		hooks, fix = false, "they run "+config.Tildify(gone)+", which isn't there any more: run murmur join"
 	}
 	checks := []protocol.Check{
