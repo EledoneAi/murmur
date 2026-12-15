@@ -76,6 +76,19 @@ func Unwrap(text string) string {
 	return text
 }
 
+// Surveyor is a harness that lists its conversations, run with its own program exe, quickly enough to do it every
+// minute (Antigravity's agy conversations list): the title it gives each, which its hooks don't, and whether a process
+// has it open. A conversation it doesn't list says nothing.
+type Surveyor interface {
+	Survey(exe string) map[string]Conversation
+}
+
+// Conversation is one conversation as a Surveyor lists it.
+type Conversation struct {
+	Title string
+	Open  bool
+}
+
 // Waker is a harness whose session murmur can start a turn in while it waits for its person. Antigravity starts one
 // when a tool its agent left running in the background ends: murmur's wait, which the daemon asks the agent to call at
 // the end of a turn and lets go when a message comes. The messages themselves still leave with its hooks' answers,

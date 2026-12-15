@@ -271,10 +271,11 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 		return d.editCheck(ev), ""
 	case harness.AfterTool, harness.Stop, harness.Prompt:
 		if ev.Carries {
-			if text, token := d.take(key); text != "" || ev.Kind != harness.Stop {
-				return text, token
+			text, token := d.take(key)
+			if ev.Kind == harness.Prompt && !ev.Sub { // the turn's first step: its agent may start murmur's wait with its work
+				text = strings.TrimSpace(text + "\n\n" + d.askWay(key))
 			}
-			return d.askWay(key), "" // nothing waits for it: murmur asks its agent to wait for what comes
+			return text, token
 		}
 		if ev.Kind == harness.Stop && ev.Rested {
 			// something it started still runs, so nothing can go on from this answer: a message that came since its

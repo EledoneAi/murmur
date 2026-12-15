@@ -1,6 +1,7 @@
 package hookish
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -38,5 +39,29 @@ func TestAntigravityWakeHint(t *testing.T) {
 	}
 	if Antigravity.WakeHint(harness.Session{}) == "" { // what says the harness starts a turn that way at all
 		t.Error("Antigravity, asked of no session in particular")
+	}
+}
+
+// Antigravity's conversations, as agy conversations list prints them: their titles, and whether a process has them
+// open. Another harness lists none.
+func TestSurvey(t *testing.T) {
+	defer func(f func(string) []byte) { listConversations = f }(listConversations)
+	listConversations = func(string) []byte {
+		return []byte("Saved conversations: 3 (total 54.9 MB)\n\n" +
+			"ID                                    SIZE      MODIFIED          STATUS  TITLE\n" +
+			"ff96064d-01ac-4f75-8a3d-81e4c6773d99  54.4 MB   2026-12-15 15:11  active  Category Theory For Information Matching\n" +
+			"13b79bf0-e097-49a0-88d6-1fb856edb571  416.0 KB  2026-12-11 11:29  idle    (untitled)\n" +
+			"not a line of the table\n")
+	}
+	got := Antigravity.Survey("/usr/local/bin/agy")
+	want := map[string]harness.Conversation{
+		"ff96064d-01ac-4f75-8a3d-81e4c6773d99": {Title: "Category Theory For Information Matching", Open: true},
+		"13b79bf0-e097-49a0-88d6-1fb856edb571": {},
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("surveyed %+v", got)
+	}
+	if Codex.Survey("/usr/local/bin/codex") != nil || Antigravity.Survey("") != nil {
+		t.Fatal("listed with no agy, or for another harness")
 	}
 }

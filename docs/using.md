@@ -255,7 +255,7 @@ in how a message reaches their agents:
 | Gemini CLI | its hooks | none | as Codex | tool confirmations |
 | Copilot CLI | its hooks | none | after a tool call, or at the end of a turn; an idle agent gets it once it works again | permission prompts |
 | Cursor | its hooks, in the editor and the CLI | none | as Copilot CLI | no: Cursor has no hook for it |
-| Antigravity | its hooks, in the CLI, the app and the IDE | none | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
+| Antigravity | its hooks, in the CLI, the app and the IDE | Antigravity's, for its CLI's conversations | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
 
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
   Murmur names a Claude Code or Antigravity session after its id, `claude-0905` for `0905d316-…` or `antigravity-f67b`,
@@ -300,17 +300,18 @@ in how a message reaches their agents:
   goes on with a turn only when the agent ended the turn itself, not when it stopped for an error, its step limit or
   you. Antigravity imported Gemini CLI's MCP servers once, when it replaced Gemini CLI, so its agents may reach
   murmur's tools through a copy of the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
-  Antigravity, they stay off: `murmur doctor` says so.
+  Antigravity, they stay off: `murmur doctor` says so. Once a minute, while Antigravity agents run, the daemon reads
+  `agy conversations list`: an agent shows the title Antigravity gave its conversation, and goes once no process has the
+  conversation open, as when you switch conversations, since Antigravity has no hook for that.
 - **An idle Antigravity agent** runs no hook, so murmur can't hand it anything. Antigravity starts a turn when a tool
   its agent left running in the background returns, so murmur's MCP server gives Antigravity's agents a `wait` tool.
-  At the end of a turn with no message waiting, murmur asks the agent to call it: you see `wait` start as a background
-  task, and one line that says it did. Nothing else changes for you: you prompt the agent as before, and the task
+  As a turn starts with no `wait` running, murmur asks the agent to call it along with its work: you see `wait` start as
+  a background task, and nothing else, as asking takes no step of its own. You prompt the agent as before, and the task
   stays. A message for the agent while it waits for you then makes `wait` return, Antigravity starts a turn, at your
-  cost as any turn is, and the message comes in with it. At the end of that turn murmur asks for another `wait`.
+  cost as any turn is, and the message comes in with it, with the ask for the next `wait`.
   No token changes hands and nothing leaves Antigravity's terminal sandbox. Messages still wait for your next prompt:
   - until the agent has called `wait`, and in `agy -p`, which prints one answer and exits, where murmur doesn't ask;
-  - when the agent doesn't call it: murmur asks at the end of a turn, never twice running, and stops after three
-    times with no `wait`;
+  - when the agent doesn't call it: murmur asks once a turn, and stops after three turns with no `wait`;
   - after a turn that you, an error or the step limit stopped: only an agent that ended its turn itself is woken;
   - once a turn murmur started never showed within half a minute, as when you turned murmur's hooks off.
 

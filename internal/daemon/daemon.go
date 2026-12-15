@@ -697,6 +697,7 @@ func (d *Daemon) tickLoop() {
 		n++
 		if n%12 == 0 {
 			d.scanAll() // safety net for a missed file event
+			go d.survey()
 			go d.maybeUpdate()
 			go d.maybeReport()
 		}
@@ -728,6 +729,41 @@ func (d *Daemon) tickLoop() {
 		if idle {
 			log.Print("no agent session, console or question for a while: exiting")
 			d.shutdown()
+		}
+	}
+}
+
+// survey asks, once a minute, each Surveyor harness that has sessions here about its conversations, with the program
+// one of those sessions runs.
+func (d *Daemon) survey() {
+	d.mu.Lock()
+	exes := map[string]string{}
+	for _, s := range d.sessions {
+		if _, ok := setup.Harness(s.harness).(harness.Surveyor); ok && s.hooked && exes[s.harness] == "" && s.running() {
+			exes[s.harness] = harness.Executable(s.pid)
+		}
+	}
+	d.mu.Unlock()
+	for h, exe := range exes {
+		d.surveyed(h, setup.Harness(h).(harness.Surveyor).Survey(exe))
+	}
+}
+
+// surveyed takes in what harness h says of its conversations: a session gets the title its hooks don't give, and one
+// whose conversation no process has open any more goes, which its hooks never say (Antigravity has no hook at its
+// end). One at work stays: its hooks say otherwise.
+func (d *Daemon) surveyed(h string, convs map[string]harness.Conversation) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for k, s := range d.sessions {
+		c, ok := convs[s.id]
+		switch {
+		case s.harness != h || !s.hooked || !ok:
+		case !c.Open && s.status != protocol.StatusBusy:
+			d.removeLocked(k)
+		case c.Title != "" && c.Title != s.act.Title:
+			s.act.Title = c.Title
+			d.changed()
 		}
 	}
 }

@@ -2,8 +2,10 @@ package daemon
 
 import (
 	"encoding/json"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -118,5 +120,26 @@ func TestNeedsFollowTheTranscript(t *testing.T) {
 	h := &session{name: "codex-1", hooked: true, status: protocol.StatusWaiting, needs: "permission", dismissed: true}
 	if a := h.agent(false); a.Needs != "" || a.Status != protocol.StatusIdle {
 		t.Fatalf("a hooked session dismissed: %+v", a)
+	}
+}
+
+// What Antigravity says of its conversations: a session gets the title Antigravity gave it, one whose conversation no
+// process has open goes, and one at work, or one Antigravity doesn't list, stays.
+func TestSurveyed(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir())
+	d := newDaemon("alice")
+	d.loadHistory()
+	defer d.hist.Close()
+	for id, status := range map[string]string{"c1": protocol.StatusIdle, "c2": protocol.StatusIdle, "c3": protocol.StatusBusy, "c4": protocol.StatusIdle} {
+		d.add(&session{harness: "antigravity", id: id, name: "antigravity-" + id, hooked: true, status: status})
+	}
+	d.surveyed("antigravity", map[string]harness.Conversation{"c1": {Title: "Fix the OCR fixtures", Open: true}, "c2": {}, "c3": {}})
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if s := d.sessions["antigravity/c1"]; s == nil || s.title() != "Fix the OCR fixtures" {
+		t.Fatalf("c1: %+v", s)
+	}
+	if d.sessions["antigravity/c2"] != nil || d.sessions["antigravity/c3"] == nil || d.sessions["antigravity/c4"] == nil {
+		t.Fatalf("sessions left: %v", slices.Collect(maps.Keys(d.sessions)))
 	}
 }

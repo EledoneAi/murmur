@@ -97,7 +97,7 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 	case harness.Stop:
 		// a stop that carries is one the model chose with nothing still running: after an error, its step limit or
 		// its person's stop, the session waits for its person, and no message starts a turn in it
-		s.rested = ev.Carries || ev.Rested
+		s.rested, s.asked = ev.Carries || ev.Rested, false
 		if !ev.Carries || len(d.queued[key]) == 0 { // otherwise the messages it is about to take keep it working
 			status = protocol.StatusIdle
 		}
@@ -170,24 +170,18 @@ func (d *Daemon) restoreLocked(sessions map[string]hookedSession) {
 	}
 }
 
-// maxAsks is how many times running murmur asks an agent to wait and no wait comes: an agent that won't isn't asked
-// at the end of every turn for good.
+// maxAsks is how many turns running murmur asks an agent to wait and no wait comes: an agent that won't isn't asked
+// in every turn for good.
 const maxAsks = 3
 
-// askWay is what murmur says at the end of a turn to a session it can't start a turn in: it asks its agent to call
-// murmur's wait (see harness.Waker). It asks a session that holds no wait and that no message waits for, which gets
-// those; never twice running, were an agent to end its turn again without calling it; and maxAsks times at most
-// without a wait. The session stays idle until a hook of the turn that follows is heard: an answer the harness
-// didn't read leaves no session shown at work.
+// askWay is what murmur adds to the hook before the first step of a turn of a session it can't start a turn in: it
+// asks its agent to call murmur's wait (see harness.Waker) along with its work, so asking costs no step and no line of
+// its own. It asks once a turn, while the session holds no wait, and maxAsks turns running at most without one.
 func (d *Daemon) askWay(key string) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	s := d.sessions[key]
-	if s == nil || !s.hooked || s.wait != nil || s.asks >= maxAsks {
-		return ""
-	}
-	if s.asked { // the turn murmur's question continued ended without a wait
-		s.asked = false
+	if s == nil || !s.hooked || s.wait != nil || s.asked || s.asks >= maxAsks {
 		return ""
 	}
 	w, ok := setup.Harness(s.harness).(harness.Waker)

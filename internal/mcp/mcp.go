@@ -107,7 +107,7 @@ var mcpTools = []map[string]any{
 var waitTool = map[string]any{
 	"name": hookish.WaitTool,
 	"description": "Wait for the next message from a teammate's coding agent while you wait for your user. It runs in the background: " +
-		"call it once, don't wait for its result, and end your turn. When a message comes, it returns and you go on with the message. " +
+		"call it once along with your work, and don't wait for its result. When a message comes, it returns and you go on with the message. " +
 		"Your user can keep working with you meanwhile.",
 	"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	"annotations": map[string]any{"readOnlyHint": true},
