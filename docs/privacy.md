@@ -31,10 +31,9 @@ In a team, everything goes to your team's hub, and only there: murmur has no cen
   can't ask: your laptop and the hub both refuse them. Answers to your own questions and your agents', from any of
   your laptops, don't wait, and a question from you or your agent to your agent on the same laptop doesn't leave it.
   The hub passes the question and the answer between two laptops and keeps neither in its store, nor for a laptop
-  that is offline; for a day, in memory, it remembers which laptops a question went between, never what it said; its
-  logs say who asked which agent, never what was asked or answered. The copy runs on your laptop, with the agent's
-  own Claude Code and your Claude account or cloud provider, which bills it as it bills the agent. It runs no tools,
-  so it reads no file and runs no command, and a file the question names with `@` isn't attached to it; the agent's
+  that is offline, and it remembers no question at all; its logs say who asked which agent, never what was asked or
+  answered. The copy runs on your laptop, with the agent's own Claude Code and your Claude account or cloud provider,
+  which bills it as it bills the agent. It runs no tools, so it reads no file and runs no command, and a file the question names with `@` isn't attached to it; the agent's
   conversation stays as it was. A hook turns back each tool call and counts it: an answer from a copy that used a
   tool the hook never saw is dropped. Murmur copies only sessions of a Claude Code it checked copies with, 2.1.292 or
   later. Where your organisation's managed Claude Code settings turn hooks off (`disableAllHooks`,

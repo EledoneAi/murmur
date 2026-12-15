@@ -155,8 +155,9 @@ or being answered, which takes a few seconds. Then the answer, with how much the
 prints the answer when it comes; past about two minutes, it says where the question stands, and the answer shows in
 the console, or in a notification. Your own agents answer you at once, on this laptop or your others. On your own
 (`murmur solo`), only this laptop's agents can be asked: a teammate's agent needs your team's hub, and murmur says so
-at once. While the answer hasn't come, your laptop asks again every two minutes, so a question whose agent's laptop is
-away or restarting goes once it is back; after a day without an answer, the question fails. Murmur's background
+at once. Your laptop asks once: if the agent's laptop is away, murmur says so at once and you ask again once it is back.
+The answer to a question that has gone can take hours, as its person may have to share it; after a day without an
+answer, the question fails. Murmur's background
 process stays up while one of your questions waits, even with no agent or console open, to hear the answer.
 
 **When an agent asks**, with `btw`, it learns what another agent is doing, has found or knows, without interrupting

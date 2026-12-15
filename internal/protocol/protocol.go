@@ -59,8 +59,9 @@ const (
 )
 
 // Btw is a question asked of an agent by the way, and its answer. A throwaway copy of the agent's conversation, on
-// its person's laptop, answers it: the agent itself never sees the question. The asking laptop chooses the ID and
-// asks again under it until the answer comes; the answering laptop answers a question it has seen from its history.
+// its person's laptop, answers it: the agent itself never sees the question. The asking laptop chooses the ID, asks
+// once, and knows the answers to its question by that ID and by who asks; the answering laptop answers a question
+// it has seen from its history.
 type Btw struct {
 	ID string `json:"id"`
 	// From is who asks: a person, "alice", or one of their agents, "alice/main-1". The asking laptop names its agent
@@ -73,10 +74,6 @@ type Btw struct {
 	Note     string `json:"note,omitempty"`   // on btw-answer: where the question stands, not final ("waits for bob")
 	Tokens   int    `json:"tokens,omitempty"` // on btw-answer: the conversation the copy read, in tokens
 	At       int64  `json:"at"`
-	// Again, on btw, says the asking laptop asks again a question that went to a hub before (after a reconnect, or on
-	// its timer). A hub that doesn't know it, having restarted since, doesn't refuse it while the agent's person has
-	// no laptop online: theirs may not have reconnected yet.
-	Again bool `json:"again,omitempty"`
 }
 
 // Final says the answer is in, or won't come.
@@ -172,7 +169,8 @@ const (
 	FrameMsg       = "msg"
 	FrameAck       = "ack"
 	// A question by the way goes from the asking laptop through the hub to the laptop of the agent asked (Btw); its
-	// answers go back the same way, notes first, then one final answer or error. Never kept for an offline laptop.
+	// answers go back through the hub to the asker's laptops, notes first, then one final answer or error. Never kept
+	// for an offline laptop.
 	FrameBtw       = "btw"
 	FrameBtwAnswer = "btw-answer"
 )

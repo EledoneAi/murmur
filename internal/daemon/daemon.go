@@ -710,7 +710,7 @@ func (d *Daemon) tickLoop() {
 			if out != nil {
 				go d.resend(out, 2*time.Minute)
 			}
-			go d.btwTick(askAgain)
+			go d.btwTick(btwEvery)
 		}
 		d.mu.Lock()
 		for k, s := range d.sessions {

@@ -28,7 +28,6 @@ const (
 	evFrame    = "frame"    // a frame for laptops another instance holds
 	evChanged  = "changed"  // something changed in the store: read it again
 	evAnswer   = "answer"   // the answer to a message sent from a team page on another instance
-	evBtw      = "btw"      // an answer by the way, for the instance where its question was asked
 )
 
 // presence is a laptop as the instance holding it describes it.
@@ -125,14 +124,6 @@ func (h *Hub) listen(ctx context.Context) {
 			if json.Unmarshal(e.Data, &f) == nil {
 				h.mu.Lock()
 				h.pageAnswerLocked(f)
-				h.mu.Unlock()
-			}
-		case evBtw:
-			var b btwEvent
-			if json.Unmarshal(e.Data, &b) == nil {
-				b.Btw.Clean() // another instance cleaned it already; this one doesn't rely on it
-				h.mu.Lock()
-				h.passAnswerLocked(b.Device, b.Btw)
 				h.mu.Unlock()
 			}
 		}
@@ -235,7 +226,7 @@ func (h *Hub) onFrameEvent(f frameEvent) {
 		return
 	}
 	for _, l := range h.links {
-		if l.gone.IsZero() && slices.Contains(f.Handles, l.handle) && !slices.Contains(f.Skip, l.dev) {
+		if l.gone.IsZero() && slices.Contains(f.Handles, l.handle) && !slices.Contains(f.Skip, l.dev) && carries(l.btw, f.Frame) {
 			l.send(f.Frame)
 		}
 	}
@@ -308,7 +299,7 @@ func (h *Hub) toDeviceLocked(dev string, f protocol.Frame, replyTo string, cause
 // toDeviceLocked.
 func (h *Hub) toPeopleLocked(handles []string, f protocol.Frame, skip []string, cause uint64) {
 	for _, l := range h.links {
-		if l.gone.IsZero() && slices.Contains(handles, l.handle) && !slices.Contains(skip, l.dev) {
+		if l.gone.IsZero() && slices.Contains(handles, l.handle) && !slices.Contains(skip, l.dev) && carries(l.btw, f) {
 			h.out.before(l, cause)
 			l.send(f)
 		}
@@ -726,16 +717,9 @@ func (h *Hub) sweep(ctx context.Context, alive bool) {
 			delete(h.sends, from)
 		}
 	}
-	for id, a := range h.asides {
-		if time.Since(a.created) > asideFor {
-			delete(h.asides, id)
-		}
-	}
-	for _, m := range []map[string][]time.Time{h.asks, h.asksAgain} {
-		for from, ts := range m {
-			if len(ts) == 0 || time.Since(ts[len(ts)-1]) > time.Hour {
-				delete(m, from)
-			}
+	for from, ts := range h.asks {
+		if len(ts) == 0 || time.Since(ts[len(ts)-1]) > time.Hour {
+			delete(h.asks, from)
 		}
 	}
 	window := time.Duration(h.settings.LoopMinutes) * time.Minute
