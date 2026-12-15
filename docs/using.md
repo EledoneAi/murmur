@@ -298,8 +298,8 @@ in how a message reaches their agents:
   never shows as an agent, and its edits aren't checked against other checkouts. Its app and IDE read the same hooks as
   its CLI, but only the CLI has been tried with murmur; before app 2.28.0, the app's subagents show as agents. A message
   goes on with a turn only when the agent ended the turn itself, not when it stopped for an error, its step limit or
-  you. Antigravity also loads the MCP servers in Gemini CLI's settings, so its agents may reach murmur's tools through
-  the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
+  you. Antigravity imported Gemini CLI's MCP servers once, when it replaced Gemini CLI, so its agents may reach
+  murmur's tools through a copy of the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
   Antigravity, they stay off: `murmur doctor` says so.
 - **An idle Antigravity agent** runs no hook, so murmur can't hand it anything. Antigravity starts a turn when a tool
   its agent left running in the background returns, so murmur's MCP server gives Antigravity's agents a `wait` tool.
@@ -344,7 +344,8 @@ For each coding tool it finds, and only those:
   replace the one in Cursor's settings), and `Mcp(murmur:who)`, `Mcp(murmur:send)` and `Mcp(murmur:btw)` in the
   CLI's `cli-config.json`.
 - **OpenCode**, `~/.config/opencode/plugins/murmur.js`: murmur's plugin, which gives agents `murmur_who`,
-  `murmur_send` and `murmur_btw`.
+  `murmur_send` and `murmur_btw`. It is written for OpenCode 1.x (1.19 or later): OpenCode 2 loads no plugin written
+  for 1.x, and `murmur doctor` says so.
 - **Copilot CLI**, `~/.copilot/hooks/murmur.json` (or `$COPILOT_HOME`), a file of murmur's own, and the MCP server
   in `mcp-config.json`. Copilot asks before every MCP tool, so murmur's hook before edits and murmur's tools lets
   `murmur-who`, `murmur-send` and `murmur-btw` through, and lets everything through if murmur is gone.

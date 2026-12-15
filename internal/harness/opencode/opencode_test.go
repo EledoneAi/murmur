@@ -218,3 +218,13 @@ func TestBeforeBtw(t *testing.T) {
 		t.Fatalf("set up again:\n%s", b)
 	}
 }
+
+// doctor takes OpenCode 1.19 and later 1.x, and says what to do with an older one or with OpenCode 2, which loads no
+// plugin written for 1.x.
+func TestVersionCheck(t *testing.T) {
+	for v, ok := range map[string]bool{"1.18.9": false, "1.19.0": true, "1.19.6": true, "2.0.0": false, "2.5.1": false} {
+		if c := versionCheck(v); c.OK != ok || !ok && !strings.HasPrefix(c.Detail, v+": ") {
+			t.Errorf("%s: %+v", v, c)
+		}
+	}
+}

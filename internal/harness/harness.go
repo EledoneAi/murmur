@@ -373,7 +373,7 @@ func ShellQuote(s string) string {
 // hookCommand is murmur's hook command as join writes it: the murmur binary, quoted when its path needs it, hook,
 // the harness and the event. Copilot's and Antigravity's end with || true, so a missing binary never refuses a tool.
 var hookCommand = regexp.MustCompile(`^('(?:[^']|'\\'')*/murmur'|[^\s'"]*/murmur|murmur) hook ` +
-	`(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (?:start|prompt|before-tool|after-tool|stop|needs|end|edit|notify)` +
+	`(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (?:start|prompt|before-tool|after-tool|stop|needs|end|edit|notify|permission)` +
 	`( \|\| true)?$`)
 
 // Ours says whether a hook command is one of murmur's. Join, uninstall and the setup after an update find their own

@@ -14,16 +14,18 @@ import (
 )
 
 // Setup touches three things outside ~/.murmur, and uninstall removes exactly those:
-//   - three hooks in ~/.claude/settings.json: SessionStart starts the daemon and briefs the session, PreToolUse
-//     checks a file before an agent edits it, Notification reports "needs you"
+//   - four hooks in ~/.claude/settings.json: SessionStart starts the daemon and briefs the session, PreToolUse
+//     checks a file before an agent edits it, PermissionRequest reports "needs you" as a permission prompt shows, and
+//     Notification as Claude Code notifies its person of one, or of a question
 //   - permission for murmur's tools in the same file, so agents can use them without a prompt
 //   - the murmur MCP server, registered with `claude mcp add --scope user`
 
 // hookArgs are what murmur's hook commands end with.
-var hookArgs = map[string]string{"SessionStart": "hook claude start", "PreToolUse": "hook claude edit", "Notification": "hook claude notify"}
+var hookArgs = map[string]string{"SessionStart": "hook claude start", "PreToolUse": "hook claude edit",
+	"PermissionRequest": "hook claude permission", "Notification": "hook claude notify"}
 
 // hookEvents are the events murmur hooks, in the order join adds them.
-var hookEvents = []string{"SessionStart", "PreToolUse", "Notification"}
+var hookEvents = []string{"SessionStart", "PreToolUse", "PermissionRequest", "Notification"}
 
 // editTools are the tools that change files, which the edit hook checks before they run. Recent Claude Code has no
 // MultiEdit; older versions do.
@@ -31,7 +33,8 @@ const editTools = "Edit|MultiEdit|Write|NotebookEdit"
 
 // hookGroup is murmur's entry for one event. Claude Code waits for the start hook, whose brief only counts as
 // the session's context when Claude Code waits for it, and for the edit hook, which may turn an edit back. Both give
-// up on their own in under a second, well before these timeouts. The Notification hook runs in the background. Every
+// up on their own in under a second, well before these timeouts. The PermissionRequest and Notification hooks run in
+// the background: they decide nothing, and the prompt shows as it would without them. Every
 // group has a matcher, empty for all: Cursor, which runs these hooks too, skips a settings file whose groups lack one.
 func hookGroup(ev, exe string) json.RawMessage {
 	h := map[string]any{"type": "command", "command": harness.ShellQuote(exe) + " " + hookArgs[ev], "timeout": 5}
@@ -39,7 +42,7 @@ func hookGroup(ev, exe string) json.RawMessage {
 	switch ev {
 	case "PreToolUse":
 		g["matcher"] = editTools
-	case "Notification":
+	case "PermissionRequest", "Notification":
 		h["async"], h["timeout"] = true, 10
 	}
 	return harness.Marshal(g)
@@ -47,8 +50,7 @@ func hookGroup(ev, exe string) json.RawMessage {
 
 var toolPermissions = []string{"mcp__murmur__who", "mcp__murmur__send", btwPermission}
 
-// btwPermission is the permission for the tool murmur added last. A settings.json set up before it lacks it until the
-// next setup, which the daemon makes after an update: doctor doesn't count it as missing.
+// btwPermission is the permission for questions by the way.
 const btwPermission = "mcp__murmur__btw"
 
 // EditSettings adds (or with add=false removes) murmur's entries in Claude Code's settings.json. A hook of murmur's

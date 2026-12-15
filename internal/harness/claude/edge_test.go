@@ -175,6 +175,11 @@ func TestHookInputOddities(t *testing.T) {
 	if ev, err := (Claude{}).Parse("notify", []byte(`{"session_id":"s","notification_type":"something_new"}`)); err != nil || ev.Needs != "" {
 		t.Errorf("an unknown notification: %+v %v", ev, err)
 	}
+	prompt := `{"session_id":"s","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"rm -rf build"}}`
+	if ev, err := (Claude{}).Parse("permission", []byte(prompt)); err != nil || ev.Kind != harness.Needs || ev.Needs != "permission" ||
+		(Claude{}).Answer(ev, "") != nil {
+		t.Errorf("a permission prompt: %+v %v", ev, err)
+	}
 	for _, in := range []string{`{"session_id":5}`, `{"session_id":"s","tool_input":"x"}`, `{"cwd":["x"]}`, `not json`, ``} {
 		if _, err := (Claude{}).Parse("edit", []byte(in)); err == nil {
 			t.Errorf("%s: read as an event", in)

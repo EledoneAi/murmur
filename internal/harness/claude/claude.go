@@ -50,7 +50,7 @@ func (Claude) Connect(exe string, ask func(string) bool) []protocol.Check {
 		return []protocol.Check{{Name: "Hooks", Detail: err.Error()}}
 	}
 	checks := []protocol.Check{
-		{Name: "Hooks", OK: true, Detail: "SessionStart, PreToolUse (edits), Notification in " + config.Tildify(path)},
+		{Name: "Hooks", OK: true, Detail: "SessionStart, PreToolUse (edits), PermissionRequest, Notification in " + config.Tildify(path)},
 		{Name: "Permissions", OK: true, Detail: "who, send, btw allowed without a prompt"},
 	}
 	if note := InboundNote(path); note != "" {
@@ -125,7 +125,7 @@ func (Claude) Checks() []protocol.Check {
 		hooks, fix = false, "they run "+config.Tildify(gone)+", which isn't there any more: run murmur join"
 	}
 	checks := []protocol.Check{
-		harness.Check(hooks, "Hooks", "SessionStart, PreToolUse (edits), Notification in "+config.Tildify(path), fix),
+		harness.Check(hooks, "Hooks", "SessionStart, PreToolUse (edits), PermissionRequest, Notification in "+config.Tildify(path), fix),
 		permsCheck(perms),
 		harness.Check(note == "", "Messages", "agents take messages from other sessions", note),
 	}

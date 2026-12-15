@@ -98,8 +98,10 @@ func (s *session) listed() harness.Session {
 
 func (s *session) agent(withFiles bool) protocol.Agent {
 	status, needs := s.status, s.needs
-	if !s.hooked && status != protocol.StatusWaiting {
-		needs = "" // its harness's registry says when it waits: a notification that came while it was idle says nothing
+	// a listed session waits for its person while a tool call of its turn waits for its result: a notification that
+	// came while it was idle, or before the result its person let through, says nothing now
+	if !s.hooked && status != protocol.StatusWaiting && (status != protocol.StatusBusy || s.act.Turn != harness.TurnUnknown && s.act.Turn != harness.TurnTool) {
+		needs = ""
 	}
 	if s.dismissed { // its person said nothing waits for them there
 		needs = ""

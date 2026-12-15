@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EledoneAi/murmur/v2/internal/harness"
 	"github.com/EledoneAi/murmur/v2/internal/ipc"
 	"github.com/EledoneAi/murmur/v2/internal/protocol"
 )
@@ -91,5 +92,31 @@ func TestAgentsTalkToAgents(t *testing.T) {
 		if (why != "") != refused || refused && !strings.Contains(why, `"bob/b1" · idle · repo "acme/api" branch "fix" · "Fix retries"`) {
 			t.Errorf("%+v: %q", req, why)
 		}
+	}
+}
+
+// A Claude Code session needs its person while a tool call of its turn waits for its result: not once the result is
+// in its transcript, nor once its turn ended, whatever notification came. x says it doesn't, until its status changes.
+func TestNeedsFollowTheTranscript(t *testing.T) {
+	s := &session{name: "api-1", status: protocol.StatusBusy, needs: "permission", act: harness.Activity{Turn: harness.TurnTool}}
+	if a := s.agent(false); a.Needs != "permission" {
+		t.Fatalf("at the prompt: %+v", a)
+	}
+	for _, c := range []struct {
+		status, turn string
+	}{{protocol.StatusBusy, harness.TurnResult}, {protocol.StatusBusy, harness.TurnReply}, {protocol.StatusIdle, harness.TurnTool},
+		{protocol.StatusShell, harness.TurnUnknown}} {
+		s.status, s.act.Turn = c.status, c.turn
+		if a := s.agent(false); a.Needs != "" {
+			t.Errorf("%s, turn %q: needs %q", c.status, c.turn, a.Needs)
+		}
+	}
+	s.status, s.act.Turn, s.dismissed = protocol.StatusBusy, harness.TurnTool, true
+	if a := s.agent(false); a.Needs != "" {
+		t.Fatalf("dismissed: %+v", a)
+	}
+	h := &session{name: "codex-1", hooked: true, status: protocol.StatusWaiting, needs: "permission", dismissed: true}
+	if a := h.agent(false); a.Needs != "" || a.Status != protocol.StatusIdle {
+		t.Fatalf("a hooked session dismissed: %+v", a)
 	}
 }
