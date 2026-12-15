@@ -33,7 +33,6 @@ type Config struct {
 	// TrustProxy reads a client's address from the last X-Forwarded-For hop, which the proxy in front appends: only
 	// with a proxy, since anyone can write that header.
 	TrustProxy bool
-	GitHubURL  string // GitHub Enterprise Server, whose API the merge notices may call besides api.github.com
 	Log        *slog.Logger
 }
 
@@ -87,7 +86,6 @@ type Hub struct {
 	dirty     chan struct{}
 	gets      downloads
 	sums      sync.Map // client binary name -> its SHA-256
-	stats     teamStats
 	stop      context.CancelFunc
 	index     atomic.Pointer[overlapIndex] // the latest, built with each roster
 	done      <-chan struct{}              // closed when the hub stops
@@ -165,17 +163,14 @@ func New(ctx context.Context, cfg Config, st store.Store, b bus.Bus) (*Hub, erro
 	return h, nil
 }
 
-// Close drops every laptop so each reconnects at once, to another instance if this one is going away, saves the
-// counts this instance hasn't saved yet, and stops its loops.
+// Close drops every laptop so each reconnects at once, to another instance if this one is going away, and stops its
+// loops.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	for _, l := range h.links {
 		l.cancel()
 	}
 	h.mu.Unlock()
-	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
-	defer done()
-	h.flushStats(ctx)
 	h.stop()
 }
 

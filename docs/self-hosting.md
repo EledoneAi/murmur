@@ -15,7 +15,7 @@ This page helps you choose where to run it, which store and bus to use and how t
   proxy in front must allow WebSocket upgrades on `/ws` and leave connections open for many minutes.
 - **An identity provider** your team already signs in with.
 - **A place for its data**, the store. For one instance a sqlite file on a disk that survives restarts is enough.
-- **Nothing that signs people in before the hub.** Laptops, scripts and GitHub reach it without a browser, and the
+- **Nothing that signs people in before the hub.** Laptops and scripts reach it without a browser, and the
   hub signs people in itself. Leave the platform's own sign-in off: see
   [managed-services.md](managed-services.md#three-rules).
 
@@ -263,37 +263,6 @@ admins only, and every action that signs someone out or takes rights away asks f
 To take admin rights from someone listed in `ADMINS`, take them out of `ADMINS` too: otherwise they become an admin
 again at their next sign-in.
 
-## The team's chat
-
-With a chat webhook set in **Admin › Settings**, the hub posts to your team's chat (Slack, Google Chat, Discord,
-Microsoft Teams, or anything that takes `{"text": …}`):
-
-- an agent that has waited 15 minutes for its person (the default), once per wait: the person's handle, the
-  agent's name, repo and branch, how long, and the hub's address;
-- on Monday at the start of the working day, the week before in team totals: how long agents waited, the five
-  files changed in two checkouts at once most often, how many messages went between different people's agents,
-  and how many merge notices went out. A quiet week posts nothing.
-
-It posts only in working hours, 9 to 19 on weekdays by default, in the time zone of the settings, which is UTC
-until an admin changes it: set it to your team's. A wait that started at night is posted when the working day
-starts, if it still holds. A post the chat refuses is not tried again.
-
-## GitHub merge notices
-
-When a pull request merges on GitHub, the hub tells each online agent whose branch in that repo changes the same
-files, so it rebases before it pushes. To set it up:
-
-1. In **Admin › Settings**, under GitHub merge notices, enter a webhook secret (a long random string, such as
-   the output of `openssl rand -hex 32`) and a read-only token: a fine-grained personal access token with
-   **Pull requests: Read-only** on your repositories. The hub reads each merged pull request's files with it.
-2. In GitHub, in the repository's or the organization's settings, add a webhook: payload URL `PUBLIC_URL`
-   followed by `/github/webhook`, content type `application/json`, the same secret, and only the **Pull requests**
-   event.
-3. If a proxy sits in front of the hub, let it pass `/github/webhook` through.
-
-GitHub Enterprise Server works the same way when `GITHUB_URL` names it: the hub sends its token only to
-api.github.com and to that server.
-
 ## Backups
 
 Back up the store. The bus holds nothing worth keeping.
@@ -424,5 +393,4 @@ Laptops never move to an older version because a hub says so, so rolling a hub b
 - `SESSION_SECRET` is long and random, and kept out of version control.
 - The store and the bus are not reachable from the internet, and they need a password.
 - `ALLOWED_DOMAINS`, `ALLOWED_EMAILS` or `ALLOWED_GITHUB_ORGS` is set, and `ADMINS` names at least one person.
-- An admin has set the team's time zone in **Admin › Settings**, if you use the team's chat.
 - The image tag is pinned to a release, and you know where its release notes are.

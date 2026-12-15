@@ -655,14 +655,6 @@ type settingsValues struct {
 	ReleaseCheck     bool   `json:"release_check"`
 	Agreements       string `json:"agreements"`
 	AnnounceHours    int    `json:"announce_hours"`
-	ChatWebhook      string `json:"chat_webhook"`
-	ChatKind         string `json:"chat_kind"`
-	WaitPingMinutes  int    `json:"wait_ping_minutes"`
-	WorkStart        int    `json:"work_start"`
-	WorkEnd          int    `json:"work_end"`
-	TimeZone         string `json:"time_zone"`
-	Weekdays         bool   `json:"weekdays"`
-	WeeklyReport     bool   `json:"weekly_report"`
 	CheckHours       int    `json:"check_hours"`
 	Btw              bool   `json:"btw"`
 	BtwPerHour       int    `json:"btw_per_hour"`
@@ -672,64 +664,32 @@ func valuesOf(s Settings) settingsValues {
 	return settingsValues{TokenDays: s.TokenDays, SendsPerMinute: s.SendsPerMinute, LoopMax: s.LoopMax,
 		LoopMinutes: s.LoopMinutes, MaxAgents: s.MaxAgents, MaxLaptops: s.MaxLaptops, DownloadsPerHour: s.DownloadsPerHour,
 		IgnoredPaths: strings.Join(s.IgnoredPaths, "\n"), UpdatePolicy: s.UpdatePolicy, MinVersion: s.MinVersion,
-		ReleaseCheck: s.ReleaseCheck, Agreements: s.Agreements, AnnounceHours: s.AnnounceHours, ChatWebhook: s.ChatWebhook,
-		ChatKind: s.ChatKind, WaitPingMinutes: s.WaitPingMinutes, WorkStart: s.WorkStart, WorkEnd: s.WorkEnd,
-		TimeZone: s.TimeZone, Weekdays: s.Weekdays, WeeklyReport: s.WeeklyReport, CheckHours: s.CheckHours, Btw: s.Btw,
-		BtwPerHour: s.BtwPerHour}
+		ReleaseCheck: s.ReleaseCheck, Agreements: s.Agreements, AnnounceHours: s.AnnounceHours,
+		CheckHours: s.CheckHours, Btw: s.Btw, BtwPerHour: s.BtwPerHour}
 }
 
-// settingsView is the settings page: the values, whether GitHub's secret and token are set, which never leave the
-// hub, and who changed the settings last, and when.
+// settingsView is the settings page: the values, and who changed the settings last, and when.
 type settingsView struct {
-	Values          settingsValues `json:"settings"`
-	GitHubSecretSet bool           `json:"github_secret_set"`
-	GitHubTokenSet  bool           `json:"github_token_set"`
-	Updated         stamp          `json:"updated"`
-	UpdatedBy       string         `json:"updated_by"`
+	Values    settingsValues `json:"settings"`
+	Updated   stamp          `json:"updated"`
+	UpdatedBy string         `json:"updated_by"`
 }
 
 func viewSettings(s Settings) settingsView {
-	return settingsView{Values: valuesOf(s), GitHubSecretSet: s.GitHubWebhookSecret != "", GitHubTokenSet: s.GitHubToken != "",
-		Updated: stamp(s.Updated), UpdatedBy: s.UpdatedBy}
-}
-
-// settingsSent is what an admin sends to change the settings: the values, of which those left out stay as they
-// are, and a new GitHub secret or token to replace the stored one, or forget to clear it. Left empty, they stay.
-type settingsSent struct {
-	settingsValues
-	GitHubSecret       string `json:"github_secret"`
-	GitHubToken        string `json:"github_token"`
-	ForgetGitHubSecret bool   `json:"forget_github_secret"`
-	ForgetGitHubToken  bool   `json:"forget_github_token"`
+	return settingsView{Values: valuesOf(s), Updated: stamp(s.Updated), UpdatedBy: s.UpdatedBy}
 }
 
 // over is s changed as sent, tidied the way the settings form always did.
-func (f settingsSent) over(s Settings) Settings {
-	v := f.settingsValues
+func (v settingsValues) over(s Settings) Settings {
 	s.TokenDays, s.SendsPerMinute, s.LoopMax, s.LoopMinutes = v.TokenDays, v.SendsPerMinute, v.LoopMax, v.LoopMinutes
 	s.MaxAgents, s.MaxLaptops, s.DownloadsPerHour, s.CheckHours = v.MaxAgents, v.MaxLaptops, v.DownloadsPerHour, v.CheckHours
-	s.WaitPingMinutes, s.WorkStart, s.WorkEnd, s.AnnounceHours = v.WaitPingMinutes, v.WorkStart, v.WorkEnd, v.AnnounceHours
+	s.AnnounceHours = v.AnnounceHours
 	s.IgnoredPaths = lines(v.IgnoredPaths)
 	s.UpdatePolicy = v.UpdatePolicy
 	s.MinVersion = strings.TrimSpace(v.MinVersion)
 	s.ReleaseCheck = v.ReleaseCheck
 	s.Agreements = strings.TrimSpace(strings.ReplaceAll(v.Agreements, "\r\n", "\n"))
-	s.ChatWebhook, s.ChatKind = strings.TrimSpace(v.ChatWebhook), v.ChatKind
-	s.TimeZone = strings.TrimSpace(v.TimeZone)
-	s.Weekdays, s.WeeklyReport = v.Weekdays, v.WeeklyReport
 	s.Btw, s.BtwPerHour = v.Btw, v.BtwPerHour
-	for _, x := range []struct {
-		v      *string
-		typed  string
-		forget bool
-	}{{&s.GitHubWebhookSecret, f.GitHubSecret, f.ForgetGitHubSecret}, {&s.GitHubToken, f.GitHubToken, f.ForgetGitHubToken}} {
-		switch {
-		case x.forget:
-			*x.v = ""
-		case strings.TrimSpace(x.typed) != "":
-			*x.v = strings.TrimSpace(x.typed)
-		}
-	}
 	return s
 }
 
@@ -739,7 +699,7 @@ func (h *Hub) adminSettings(w http.ResponseWriter, _ *http.Request, _ store.User
 
 func (h *Hub) settingsPost(w http.ResponseWriter, r *http.Request, me store.User) {
 	s := h.Settings()
-	sent := settingsSent{settingsValues: valuesOf(s)}
+	sent := valuesOf(s)
 	if !readBody(w, r, &sent) {
 		return
 	}
