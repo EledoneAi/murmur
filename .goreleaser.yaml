@@ -8,7 +8,7 @@
 #   murmur-hub_<version>_<os>_<arch>   the hub, for linux (servers) and darwin (trying it locally)
 #   checksums.txt, checksums.txt.sig       SHA-256 of every file above, signed with the project's release key
 #   ghcr.io/eledoneai/murmur-hub       the hub image, carrying the laptop binaries and the signed checksums
-#                                      (the release workflow adds <version>-litestream: the same with Litestream)
+#                                      (tagged <version>-litestream: the same with Litestream, see docs/self-hosting.md)
 #   a Homebrew cask in eledoneai/homebrew-tap
 version: 2
 project_name: murmur
@@ -90,6 +90,33 @@ dockers_v2:
     labels:
       org.opencontainers.image.title: murmur-hub
       org.opencontainers.image.description: The hub that links a team's murmur laptops
+      org.opencontainers.image.source: https://github.com/EledoneAi/murmur
+      org.opencontainers.image.licenses: Apache-2.0
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+
+  # The same hub with Litestream, for one instance keeping sqlite on a platform without a lasting disk (see
+  # docs/self-hosting.md): ghcr.io/eledoneai/murmur-hub:<version>-litestream, and :litestream for the latest release.
+  - id: murmur-hub-litestream
+    ids: [murmur-hub]
+    dockerfile: deploy/docker/Dockerfile.litestream
+    images: [ghcr.io/eledoneai/murmur-hub]
+    tags:
+      - "{{ .Version }}-litestream"
+      - "{{ if not (or .Prerelease .IsSnapshot) }}litestream{{ end }}"
+    platforms: [linux/amd64, linux/arm64]
+    extra_files:
+      - dist/client/murmur-darwin-amd64
+      - dist/client/murmur-darwin-arm64
+      - dist/client/murmur-linux-amd64
+      - dist/client/murmur-linux-arm64
+      - dist/checksums.txt
+      - dist/checksums.txt.sig
+      - deploy/docker/litestream.yml
+    labels:
+      org.opencontainers.image.title: murmur-hub
+      org.opencontainers.image.description: The hub that links a team's murmur laptops, with Litestream
       org.opencontainers.image.source: https://github.com/EledoneAi/murmur
       org.opencontainers.image.licenses: Apache-2.0
       org.opencontainers.image.version: "{{ .Version }}"
