@@ -259,9 +259,12 @@ A release is a `v*` tag. [.github/workflows/release.yml](../.github/workflows/re
    `go run ./deploy/sign`;
 3. publishes the GitHub release with the changelog from the commits since the last tag;
 4. pushes `ghcr.io/eledoneai/murmur-hub:<version>` and `:latest` for linux/amd64 and linux/arm64, each
-   carrying the four laptop binaries, `checksums.txt` and its signature in `/usr/share/murmur/dist`, and the same
-   with Litestream as `:<version>-litestream` and `:litestream`;
+   carrying the four laptop binaries, `checksums.txt` and its signature in `/usr/share/murmur/dist`;
 5. updates the Homebrew cask in `eledoneai/homebrew-tap`.
+
+After GoReleaser, the release workflow builds the Litestream variant of the hub image from `deploy/docker/Dockerfile`
+(`--target litestream`, signed with the same release key) and pushes it as `:<version>-litestream` and
+`:litestream`. A prerelease doesn't move `:litestream`.
 
 A tag with a suffix, such as `v1.2.0-rc.1`, is a prerelease: it doesn't move `latest` and doesn't update the
 cask.

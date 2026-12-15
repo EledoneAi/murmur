@@ -1,6 +1,7 @@
 name: Release
 
-# A v* tag publishes a release: binaries, signed checksums, the hub image and the Homebrew cask.
+# A v* tag publishes a release: binaries, signed checksums, the hub image (and its Litestream variant) and the
+# Homebrew cask.
 # docs/development.md lists the secrets this needs and how to make the release key.
 on:
   push:
@@ -54,3 +55,33 @@ jobs:
           MURMUR_RELEASE_PUBKEY: ${{ vars.MURMUR_RELEASE_PUBKEY }}
           # GITHUB_TOKEN can't push to another repository, so the cask needs its own token for the tap.
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      # The hub image with Litestream (docs/self-hosting.md): built from the Dockerfile's litestream target, which shares
+      # its build stage with make image. It carries laptop binaries signed with the same release key.
+      - name: Hub image tags with Litestream
+        id: litestream
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tags="ghcr.io/eledoneai/murmur-hub:${version}-litestream"
+          case "$version" in
+            *-*) ;; # a prerelease doesn't move the latest tag
+            *) tags="$tags,ghcr.io/eledoneai/murmur-hub:litestream" ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - name: Go version from go.mod
+        id: go
+        run: echo "version=$(sed -n 's/^go //p' go.mod)" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/docker/Dockerfile
+          target: litestream
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.litestream.outputs.tags }}
+          build-args: |
+            GO_VERSION=${{ steps.go.outputs.version }}
+            VERSION=${{ steps.litestream.outputs.version }}
+            RELEASE_PUBKEY=${{ vars.MURMUR_RELEASE_PUBKEY }}
+          secrets: |
+            release_key=${{ secrets.MURMUR_RELEASE_KEY }}

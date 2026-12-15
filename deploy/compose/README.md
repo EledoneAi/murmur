@@ -94,7 +94,7 @@ docker run --rm -v murmur_hub-data:/data -v "$PWD":/backup alpine \
 ```
 
 For a copy that keeps up as the file changes, run the `-litestream` image, which copies it to object storage about
-once a second: see [deploy/litestream](../litestream).
+once a second: see [Litestream](../../docs/self-hosting.md#sqlite-with-litestream).
 
 With `compose.ha.yml`, back up Postgres:
 

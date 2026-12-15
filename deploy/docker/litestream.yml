@@ -1,5 +1,5 @@
-# Litestream's settings in the hub's Litestream image, which reads them from /etc/litestream.yml. README.md in this
-# folder walks through it. Litestream fills in ${NAME} from the container's environment before it reads the file.
+# Litestream's settings in the hub's Litestream image, which reads them from /etc/litestream.yml. docs/self-hosting.md
+# walks through it. Litestream fills in ${NAME} from the container's environment before it reads the file.
 dbs:
   # The image's default STORE is sqlite:///data/murmur.db. If you change one, change the other.
   - path: /data/murmur.db
