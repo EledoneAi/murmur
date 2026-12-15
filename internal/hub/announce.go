@@ -86,12 +86,7 @@ func announceID(from, id, to string) string {
 	return "an-" + hex.EncodeToString(s[:8])
 }
 
-func agents(n int) string {
-	if n == 1 {
-		return "1 agent"
-	}
-	return fmt.Sprintf("%d agents", n)
-}
+func agents(n int) string { return plural(n, "agent", "agents") }
 
 // same says whether b is the announcement a, sent again.
 func (a announcement) same(b announcement) bool { return a.ID == b.ID && a.From == b.From }

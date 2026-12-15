@@ -193,7 +193,6 @@ type Frame struct {
 	T        string    `json:"t"`
 	Protocol int       `json:"p,omitempty"` // on hello
 	Version  string    `json:"v,omitempty"` // the laptop's release on hello, the team's on welcome
-	Host     string    `json:"host,omitempty"`
 	Me       *Person   `json:"me,omitempty"`
 	Agents   []Agent   `json:"agents,omitempty"`
 	People   []Person  `json:"people,omitempty"`

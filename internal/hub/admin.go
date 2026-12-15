@@ -115,14 +115,6 @@ func (t stamp) MarshalJSON() ([]byte, error) {
 	return json.Marshal(time.Time(t).UTC().Format(time.RFC3339))
 }
 
-// UnmarshalJSON reads a stamp back, as the tests do.
-func (t *stamp) UnmarshalJSON(b []byte) error {
-	var at time.Time // null leaves it zero
-	err := json.Unmarshal(b, &at)
-	*t = stamp(at)
-	return err
-}
-
 // sentence turns a reason that reads after "Not saved:", like the settings' own, into a sentence of its own.
 func sentence(reason string) string {
 	if reason == "" {
@@ -335,9 +327,6 @@ func (h *Hub) laptopRows(ctx context.Context) ([]laptopRow, error) {
 				if !c.OK {
 					l.Failing = append(l.Failing, c)
 				}
-			}
-			if l.ReportAt.IsZero() {
-				l.ReportAt = time.UnixMilli(l.Check.At)
 			}
 		}
 		rows = append(rows, l)

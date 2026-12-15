@@ -193,7 +193,6 @@ func (h *Hub) followTeam(ctx context.Context, now time.Time) {
 	h.countCollisions(ctx, now)
 }
 
-// checkout is an agent and its person, as the lease holder sees them.
 // followWaits counts each wait for a person when it ends, and pings the team's chat about waits that go on.
 func (h *Hub) followWaits(ctx context.Context, now time.Time) {
 	h.mu.Lock()

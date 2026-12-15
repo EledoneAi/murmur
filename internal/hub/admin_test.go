@@ -789,3 +789,11 @@ func TestAdminPages(t *testing.T) {
 		}
 	}
 }
+
+// UnmarshalJSON reads a stamp back, for the tests.
+func (t *stamp) UnmarshalJSON(b []byte) error {
+	var at time.Time // null leaves it zero
+	err := json.Unmarshal(b, &at)
+	*t = stamp(at)
+	return err
+}

@@ -39,7 +39,7 @@ type laptop struct {
 
 func connect(t *testing.T, url, token string, agents ...protocol.Agent) *laptop {
 	t.Helper()
-	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Host: "test", Agents: agents})
+	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Agents: agents})
 }
 
 // connectWith connects a laptop that says this hello.

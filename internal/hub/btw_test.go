@@ -54,7 +54,7 @@ func btwHubOn(t *testing.T, f func(*Settings), logs io.Writer, b bus.Bus) (*Hub,
 // carrier connects a laptop that carries questions by the way.
 func carrier(t *testing.T, url, token string, agents ...protocol.Agent) *laptop {
 	t.Helper()
-	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Host: "test", Agents: agents,
+	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Agents: agents,
 		Can: []string{protocol.CanBtw}})
 }
 
