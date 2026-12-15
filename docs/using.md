@@ -10,7 +10,7 @@ murmur join murmur.example.com
 ```
 
 `murmur join` signs the laptop in through your team's identity provider, in your browser, and connects each coding
-tool installed on the laptop: Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Gemini CLI and Antigravity
+tool installed on the laptop: Claude Code, Codex, Grok Build (formerly Cursor), OpenCode, Copilot CLI, Gemini CLI and Antigravity
 ([below](#what-murmur-join-changes) says what it changes). It leaves alone the tools it doesn't find; run it again
 after you install another. Run it once per laptop; `murmur` alone asks for the hub
 on a laptop that hasn't joined one. Murmur runs on macOS and Linux, and on Windows inside WSL.
@@ -254,7 +254,8 @@ in how a message reaches their agents:
 | Codex | its hooks | the name you give with `/rename` | after a tool call, or at the end of a turn; an idle agent gets it with your next prompt | approval requests |
 | Gemini CLI | its hooks | none | as Codex | tool confirmations |
 | Copilot CLI | its hooks | none | after a tool call, or at the end of a turn; an idle agent gets it once it works again | permission prompts |
-| Cursor | its hooks, in the editor and the CLI | none | as Copilot CLI | no: Cursor has no hook for it |
+| Grok Build app (Cursor) | its hooks, in the editor and the `cursor-agent` CLI | none | as Copilot CLI | no: it has no hook for it |
+| Grok Build TUI (`grok`) | its hooks | none | as Copilot CLI | no: its notification hook's input isn't documented |
 | Antigravity | its hooks, in the CLI, the app and the IDE | Antigravity's, for its CLI's conversations | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
 
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
@@ -292,8 +293,10 @@ in how a message reaches their agents:
   without saying so leaves the console after 12 hours without a hook.
 - **Gemini CLI** has folder trust on by default, and in a folder you haven't trusted it runs no hooks and no MCP
   server: murmur doesn't see its sessions there. Trust each project folder when Gemini CLI asks.
-- **Cursor** also runs the hooks in `~/.claude/settings.json`. When `murmur join` set Cursor up, murmur's hooks
-  there step aside inside Cursor, so nothing runs twice.
+- **Cursor**, now the Grok Build app, also runs the hooks in `~/.claude/settings.json`. When `murmur join` set it
+  up, murmur's hooks there step aside inside it, so nothing runs twice. Grok Build's terminal app, `grok`, runs the
+  hooks in `~/.claude/settings.json` and `~/.cursor/hooks.json` as well: murmur's step aside there for its own, so
+  run `murmur join` once `grok` is installed.
 - **Antigravity** runs its subagents' hooks under conversations of their own; murmur leaves those out, so a subagent
   never shows as an agent, and its edits aren't checked against other checkouts. Its app and IDE read the same hooks as
   its CLI, but only the CLI has been tried with murmur; before app 2.28.0, the app's subagents show as agents. A message
@@ -345,6 +348,11 @@ For each coding tool it finds, and only those:
   in the editor's MCP allowlist in `permissions.json`, only where you keep one (an allowlist murmur created would
   replace the one in Cursor's settings), and `Mcp(murmur:who)`, `Mcp(murmur:send)` and `Mcp(murmur:btw)` in the
   CLI's `cli-config.json`.
+- **Grok Build TUI**, `~/.grok/hooks/murmur.json` (or `$GROK_HOME`), a file of murmur's own in Claude Code's layout:
+  hooks on `SessionStart`, `UserPromptSubmit`, `PreToolUse` (edits and murmur's tools, which it allows), `PostToolUse`,
+  `Stop` and `SessionEnd`. The MCP server in `config.toml`, in a block murmur writes as it does Codex's. It needs grok
+  2.0 or later, the one that runs Cursor's agent; murmur's support follows Grok Build's docs and hasn't met a real
+  install yet.
 - **OpenCode**, `~/.config/opencode/plugins/murmur.js`: murmur's plugin, which gives agents `murmur_who`,
   `murmur_send` and `murmur_btw`. It is written for OpenCode 1.x (1.19 or later): OpenCode 2 loads no plugin written
   for 1.x, and `murmur doctor` says so.

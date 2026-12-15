@@ -604,7 +604,8 @@ func appWords(app string) string {
 func (d *Daemon) senderLocked(req ipc.Request) *session {
 	var found []*session
 	for _, s := range d.sessions {
-		if req.PID != 0 && s.pid == req.PID && (req.Harness == "" || s.harness == req.Harness) {
+		// a process runs one harness, whichever its MCP server says: Grok Build loads Claude Code's and Cursor's too
+		if req.PID != 0 && s.pid == req.PID {
 			if req.Session != "" && (s.id == req.Session || slices.Contains(s.was, req.Session)) {
 				return s
 			}

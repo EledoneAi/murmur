@@ -39,7 +39,7 @@ import (
 )
 
 // Harnesses are the AI coding tools murmur connects, in the order join sets them up.
-var Harnesses = []harness.Harness{claude.Claude{}, hookish.Codex, hookish.Cursor, opencode.OpenCode{}, hookish.Copilot, hookish.Gemini,
+var Harnesses = []harness.Harness{claude.Claude{}, hookish.Codex, hookish.Cursor, hookish.Grok, opencode.OpenCode{}, hookish.Copilot, hookish.Gemini,
 	hookish.Antigravity}
 
 // Harness is the harness called name, or nil.
@@ -536,6 +536,11 @@ func hook(h harness.Harness, event string, stdin io.Reader, out io.Writer) {
 	if guardDev() != nil {
 		// a build from source whose hook got no MURMUR_HOME would report to its developer's own murmur. Antigravity
 		// runs a test laptop's hooks from a project's .agents, whatever shell started it.
+		return
+	}
+	if h != nil && h.Name() != hookish.Grok.Name() && os.Getenv("GROK_HOOK_EVENT") != "" {
+		// Grok Build's terminal app runs the hooks in ~/.claude/settings.json and ~/.cursor/hooks.json too, with its
+		// own input: its own murmur hooks speak for its sessions
 		return
 	}
 	var cursor struct {

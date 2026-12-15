@@ -249,9 +249,12 @@ func theirs(file, self string) bool {
 }
 
 // Copilot CLI: a hooks file of murmur's own in ~/.copilot/hooks. Its PascalCase events take Claude Code's input and
-// answers; it has no PascalCase notification or end, so those two are camelCase. It drops what a prompt hook prints,
-// so messages leave after a tool call or at the end of a turn. It asks before every MCP tool and remembers an answer
-// per folder only, so the before-tool hook, on edits and murmur's tools, allows murmur's.
+// answers; its notification and end stay camelCase, whose input murmur reads as well. Its hooks page says it drops
+// what a prompt hook in a config file prints, though its changelog says a prompt hook's context reaches the model
+// since 1.0.65: messages leave after a tool call or at the end of a turn, where nothing is lost either way.
+// ponytail: test a prompt hook's additionalContext on a current Copilot CLI, and let UserPromptSubmit carry if it lands.
+// It asks before every MCP tool and remembers an answer per folder only, so the before-tool hook, on edits and
+// murmur's tools, allows murmur's.
 var Copilot = &Spec{
 	name: "copilot", title: "Copilot CLI", command: "copilot", dirVar: "COPILOT_HOME", dir: homeDir("COPILOT_HOME", ".copilot"),
 	hooksFile: filepath.Join("hooks", "murmur.json"), layout: ownFile, timeoutUnit: 1, dialect: copilotStyle, failsTools: true,
@@ -276,13 +279,14 @@ var Copilot = &Spec{
 	minVersion: "1.0.72", // PascalCase events with Claude Code's input (1.0.21), stop_hook_active (1.0.72)
 }
 
-// Cursor: hooks in ~/.cursor/hooks.json, the MCP server in mcp.json, and murmur's tools in the allowlists of the
+// Cursor, now the Grok Build app (the editor and its Agents Window), and its legacy cursor-agent CLI; the grok CLI is
+// Grok below. Hooks in ~/.cursor/hooks.json, the MCP server in mcp.json, and murmur's tools in the allowlists of the
 // editor and the CLI where the person keeps one. It reads nothing a prompt hook prints but whether to go on, and its
 // start hook's context misses the first message in some windows: messages leave after a tool call or at the end of
 // a turn. Its MCP servers run apart from its sessions. Cursor also runs the hooks in ~/.claude/settings.json; murmur's
 // there step aside for these (see setup.Hook).
 var Cursor = &Spec{
-	name: "cursor", title: "Cursor", command: "cursor-agent", dirVar: "CURSOR_CONFIG_DIR", dir: homeDir("CURSOR_CONFIG_DIR", ".cursor"),
+	name: "cursor", title: "Grok Build app (Cursor)", command: "cursor-agent", dirVar: "CURSOR_CONFIG_DIR", dir: homeDir("CURSOR_CONFIG_DIR", ".cursor"),
 	hooksFile: "hooks.json", layout: flat, timeoutUnit: 1, dialect: cursorStyle,
 	hooks: []hook{
 		{event: "sessionStart", kind: harness.Start},
@@ -300,4 +304,27 @@ var Cursor = &Spec{
 		{file: "permissions.json", path: []string{"mcpAllowlist"}, entries: []string{"murmur:who", "murmur:send", "murmur:btw"}, ifList: true},
 		{file: "cli-config.json", path: []string{"permissions", "allow"}, entries: []string{"Mcp(murmur:who)", "Mcp(murmur:send)", "Mcp(murmur:btw)"}},
 	},
+}
+
+// Grok Build's terminal app (grok 2, which runs Cursor's agent): a hooks file of murmur's own in ~/.grok/hooks, in
+// Claude Code's layout, with camelCase input and Claude Code's answers; the MCP server in ~/.grok/config.toml. It
+// reads nothing its start and prompt hooks print, so messages leave after a tool call or at the end of a turn, and
+// its before-tool hook allows murmur's tools. It also runs the hooks in ~/.claude/settings.json and
+// ~/.cursor/hooks.json, where murmur's step aside for its own (see setup.Hook).
+// ponytail: built from docs.grok.com, untried on a grok install; its notification hook's input isn't documented, so
+// murmur doesn't hook it.
+var Grok = &Spec{
+	name: "grok", title: "Grok Build TUI", command: "grok", dirVar: "GROK_HOME", dir: homeDir("GROK_HOME", ".grok"),
+	hooksFile: filepath.Join("hooks", "murmur.json"), tomlFile: "config.toml", layout: groups, timeoutUnit: 1, dialect: claudeStyle,
+	hooks: []hook{
+		{event: "SessionStart", kind: harness.Start},
+		{event: "UserPromptSubmit", kind: harness.Prompt},
+		{event: "PreToolUse", kind: harness.BeforeTool,
+			matcher: "Write|Edit|MultiEdit|StrReplace|edit_file|write_file|search_replace|murmur__who|murmur__send|murmur__btw"},
+		{event: "PostToolUse", kind: harness.AfterTool, carries: true},
+		{event: "Stop", kind: harness.Stop, carries: true},
+		{event: "SessionEnd", kind: harness.End},
+	},
+	allowTools: []string{"murmur__who", "murmur__send", "murmur__btw", "mcp__murmur__who", "mcp__murmur__send", "mcp__murmur__btw"},
+	minVersion: "2.0.0", // the grok that runs Cursor's agent
 }

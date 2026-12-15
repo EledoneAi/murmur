@@ -1359,6 +1359,7 @@ func TestAntigravityNames(t *testing.T) {
 		t.Fatalf("prefix collision: %q", got)
 	}
 	d.onHook(harness.Event{Kind: harness.End, Harness: "antigravity", SessionID: "f67b1b23-1d2b-4249-a31c-4da6b4ec0328", PID: pid})
+	pid = os.Getppid() // another process: the same one would be /clear, which keeps the name
 	if got := start("0905d316-0000-0000-0000-000000000000"); got != "antigravity-0905" {
 		t.Fatalf("new session after close: %q", got)
 	}

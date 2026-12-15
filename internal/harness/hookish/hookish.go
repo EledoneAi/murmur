@@ -336,7 +336,7 @@ func (s *Spec) Connect(exe string, _ func(string) bool) []protocol.Check {
 	if s.off() { // the person's choice, which setting up again after an update doesn't count as a failure
 		checks = append(checks, protocol.Check{Name: "Next", Detail: offFix})
 	}
-	if s.tomlFile != "" && codexInline(s) {
+	if s == Codex && codexInline(s) {
 		checks = append(checks, protocol.Check{Name: "Next", Detail: "you keep Codex hooks in " + config.Tildify(s.tomlPath()) +
 			", and murmur's are in hooks.json: Codex warns that both are in use until one holds them all"})
 	}
@@ -463,7 +463,8 @@ type hookInput struct {
 	Tool         string          `json:"tool_name"`
 	ToolCamel    string          `json:"toolName"`
 	Input        json.RawMessage `json:"tool_input"`
-	Args         string          `json:"toolArgs"` // Copilot's camelCase events: the arguments as a JSON string
+	InputCamel   json.RawMessage `json:"toolInput"` // Grok Build's
+	Args         string          `json:"toolArgs"`  // Copilot's camelCase events: the arguments as a JSON string
 	Type         string          `json:"notification_type"`
 	// Antigravity's
 	ConversationID string   `json:"conversationId"`
@@ -533,6 +534,9 @@ func (s *Spec) Parse(event string, stdin []byte) (harness.Event, error) {
 	input := in.Input
 	if len(input) == 0 && json.Valid([]byte(in.Args)) {
 		input = json.RawMessage(in.Args)
+	}
+	if len(input) == 0 {
+		input = in.InputCamel
 	}
 	if len(input) == 0 {
 		input = in.ToolCall.Args

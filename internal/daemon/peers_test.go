@@ -143,3 +143,47 @@ func TestSurveyed(t *testing.T) {
 		t.Fatalf("sessions left: %v", slices.Collect(maps.Keys(d.sessions)))
 	}
 }
+
+// A session that ends as its process starts another, as /clear does in Copilot CLI or Gemini CLI, leaves its agent
+// its name: messages to it still reach it. One another process starts, or one long after, is another agent.
+func TestClearKeepsAHookedAgent(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir())
+	d := newDaemon("alice")
+	d.loadHistory()
+	defer d.hist.Close()
+	hook := func(kind, id string, pid int) {
+		d.onHook(harness.Event{Kind: kind, Harness: "copilot", SessionID: id, PID: pid})
+	}
+	name := func(id string) string {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if s := d.sessions["copilot/"+id]; s != nil {
+			return s.name
+		}
+		return ""
+	}
+	me := os.Getpid()
+	hook(harness.Start, "s1", me)
+	first := name("s1")
+	hook(harness.End, "s1", me)
+	hook(harness.Start, "s2", me)
+	if name("s2") != first || name("s1") != "" {
+		t.Fatalf("after /clear: %q, was %q", name("s2"), first)
+	}
+	d.mu.Lock()
+	was := slices.Clone(d.sessions["copilot/s2"].was)
+	d.mu.Unlock()
+	if !slices.Equal(was, []string{"s1"}) {
+		t.Fatalf("what it was: %v", was)
+	}
+	hook(harness.End, "s2", me)
+	d.mu.Lock()
+	d.ended[0].heard = time.Now().Add(-2 * time.Minute)
+	d.mu.Unlock()
+	hook(harness.Start, "s3", me)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if s := d.sessions["copilot/s3"]; s == nil || len(s.was) != 0 {
+		t.Fatalf("a session started long after took the last one's place: %+v", s)
+	}
+}

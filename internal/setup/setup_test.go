@@ -310,6 +310,23 @@ func TestCursorRunsClaudeHooks(t *testing.T) {
 	}
 }
 
+// Grok Build's terminal app runs the Claude Code and Cursor hooks too: murmur's step aside there for its own, which
+// answer as Claude Code's do.
+func TestGrokRunsOtherHooks(t *testing.T) {
+	t.Setenv("MURMUR_HOME", t.TempDir())
+	fakeDaemon(t, &ipc.Reply{OK: true, Text: "bob/b1 is also changing x.go"})
+	t.Setenv("GROK_HOOK_EVENT", "PreToolUse")
+	input := `{"hookEventName":"PreToolUse","hook_event_name":"PreToolUse","sessionId":"g1","cwd":"/w","toolName":"Write","toolInput":{"file_path":"/w/x.go","content":"x"}}`
+	for _, h := range []harness.Harness{claude.Claude{}, hookish.Cursor} {
+		if out := run(h, "edit", input); out != nil {
+			t.Fatalf("%s's hook in grok: %s", h.Name(), out)
+		}
+	}
+	if out := run(hookish.Grok, "edit", input); !strings.Contains(string(out), `"permissionDecision":"deny"`) {
+		t.Fatalf("grok's own: %s", out)
+	}
+}
+
 // A development build's daemon leaves a harness alone unless the harness's folder variable says where it is.
 func TestUpdateDevBuild(t *testing.T) {
 	home := t.TempDir() // even if the guard failed, nothing outside the test would change

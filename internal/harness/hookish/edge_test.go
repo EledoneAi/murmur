@@ -172,8 +172,8 @@ func TestRelativeHomeForMCPServers(t *testing.T) {
 	if got := s.MCPServers["murmur"].Env["MURMUR_HOME"]; got != want {
 		t.Fatalf("Gemini CLI's server: MURMUR_HOME %q, want %q", got, want)
 	}
-	if !strings.Contains(codexServer("/opt/murmur"), `MURMUR_HOME = "`+want+`"`) {
-		t.Fatalf("Codex's server:\n%s", codexServer("/opt/murmur"))
+	if !strings.Contains(tomlServer(Codex, "/opt/murmur"), `MURMUR_HOME = "`+want+`"`) {
+		t.Fatalf("Codex's server:\n%s", tomlServer(Codex, "/opt/murmur"))
 	}
 }
 

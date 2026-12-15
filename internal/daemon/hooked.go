@@ -41,6 +41,8 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 	s := d.sessions[key]
 	if ev.Kind == harness.End {
 		if s != nil {
+			s.heard = time.Now()
+			d.ended = append(slices.DeleteFunc(d.ended, func(e *session) bool { return time.Since(e.heard) > time.Minute }), s)
 			d.removeLocked(key)
 		}
 		return
@@ -53,12 +55,20 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 		s = &session{harness: ev.Harness, id: ev.SessionID, pid: ev.PID, started: harness.StartTime(ev.PID), cwd: ev.Cwd,
 			app: ev.Harness, hooked: true, status: protocol.StatusIdle, since: time.Now().UnixMilli()}
 		s.proc = s.started
-		if ev.Harness == "antigravity" && ev.SessionID != "" {
+		i := slices.IndexFunc(d.ended, func(e *session) bool {
+			return e.harness == ev.Harness && e.pid == ev.PID && e.started == s.started && time.Since(e.heard) <= time.Minute
+		})
+		switch {
+		case i >= 0: // a session its process starts as one ends, as /clear does: the agent keeps its name, and what it was called
+			e := d.ended[i]
+			d.ended = slices.Delete(d.ended, i, i+1)
+			s.name, s.aka, s.was = e.name, e.aka, append(slices.Clone(e.was), e.id)
+		case ev.Harness == "antigravity" && ev.SessionID != "":
 			s.name = d.autoNameLocked(ev.Harness, ev.SessionID, key)
-		} else {
+		default:
 			s.name = d.nameLocked(ev.Harness, d.names[key])
 		}
-		if s.name != d.names[key] { // a name another session had: the notes held for that one aren't for this one
+		if i < 0 && s.name != d.names[key] { // a name another session had: the notes held for that one aren't for this one
 			d.unholdLocked(s.name)
 		}
 		d.sessions[key] = s

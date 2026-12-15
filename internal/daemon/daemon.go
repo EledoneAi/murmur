@@ -123,6 +123,7 @@ type Daemon struct {
 	// the sockets that stand for the senders of messages handed to a harness.Replier's sessions (peers.go)
 	peers     map[string]net.Listener
 	peerOrder []string
+	ended     []*session // hooked sessions that ended in the last minute, whose name a session /clear starts keeps
 
 	kick chan struct{}
 	w    *fsnotify.Watcher

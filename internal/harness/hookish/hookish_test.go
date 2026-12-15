@@ -843,7 +843,7 @@ func TestExactTools(t *testing.T) {
 	}
 }
 
-// Messages leave only with the answers a harness reads: Cursor and Copilot drop what a prompt hook prints.
+// Messages leave only with the answers a harness reads: Cursor, Copilot and Grok Build drop what a prompt hook prints.
 func TestCarries(t *testing.T) {
 	for _, c := range []struct {
 		s     *Spec
@@ -856,6 +856,8 @@ func TestCarries(t *testing.T) {
 		{Cursor, harness.AfterTool, `{"conversation_id":"c","hook_event_name":"postToolUse","tool_name":"Read"}`, true},
 		{Copilot, harness.Prompt, `{"session_id":"c","hook_event_name":"UserPromptSubmit","prompt":"hi"}`, false},
 		{Copilot, harness.Stop, `{"session_id":"c","hook_event_name":"Stop"}`, true},
+		{Grok, harness.Prompt, `{"sessionId":"c","hookEventName":"UserPromptSubmit","prompt":"hi"}`, false},
+		{Grok, harness.Stop, `{"sessionId":"c","hookEventName":"Stop","stopHookActive":false}`, true},
 		{Codex, harness.Prompt, `{"session_id":"c","hook_event_name":"UserPromptSubmit","prompt":"hi"}`, true},
 		{Gemini, harness.Prompt, `{"session_id":"c","hook_event_name":"BeforeAgent","prompt":"hi"}`, true},
 		{Antigravity, harness.Start, `{"conversationId":"c","workspacePaths":["/w"],"lastUserInput":"hi"}`, true},
@@ -866,6 +868,14 @@ func TestCarries(t *testing.T) {
 		if ev := parse(t, c.s, c.kind, c.input); ev.Carries != c.want {
 			t.Errorf("%s %s: carries %v", c.s.name, c.kind, ev.Carries)
 		}
+	}
+}
+
+// Grok Build's camelCase input: its session, and the file a tool call writes.
+func TestGrokInput(t *testing.T) {
+	ev := parse(t, Grok, harness.BeforeTool, `{"hookEventName":"PreToolUse","sessionId":"g1","cwd":"/w","toolName":"Write","toolInput":{"file_path":"/w/x.go","content":"x"}}`)
+	if ev.SessionID != "g1" || ev.Tool != "Write" || !slices.Contains(ev.Paths, "/w/x.go") {
+		t.Fatalf("%+v", ev)
 	}
 }
 
@@ -884,7 +894,7 @@ func TestBeforeBtw(t *testing.T) {
 	}
 	// what the version before btw wrote
 	configTOML := filepath.Join(Codex.dir(), "config.toml")
-	body := strings.Replace(codexServer(exe), "\n[mcp_servers.murmur.tools.btw]\napproval_mode = \"approve\"\n", "", 1)
+	body := strings.Replace(tomlServer(Codex, exe), "\n[mcp_servers.murmur.tools.btw]\napproval_mode = \"approve\"\n", "", 1)
 	_ = os.WriteFile(configTOML, []byte(blockStart+"\n"+body+blockEnd+digest(body)+"\n"), 0o600)
 	o, b, _ := harness.ReadObject(Gemini.hooksPath())
 	servers := o.Sub("mcpServers")
