@@ -461,7 +461,12 @@ func whoText(s ipc.Snapshot, agent bool, caller string) string {
 			label += ", offline"
 		}
 		b.WriteString(label + "\n")
+		var dozing []string
 		for _, a := range p.Agents {
+			if a.Status == protocol.StatusIdle && a.Since > 0 && time.Since(time.UnixMilli(a.Since)) > dozeAfter {
+				dozing = append(dozing, fmt.Sprintf("%q", p.Handle+"/"+a.Name))
+				continue
+			}
 			fmt.Fprintf(&b, "  %q · %s", p.Handle+"/"+a.Name, statusWord(a))
 			b.WriteString(appWords(a.App))
 			if a.Repo != "" {
@@ -484,6 +489,9 @@ func whoText(s ipc.Snapshot, agent bool, caller string) string {
 			}
 			b.WriteString("\n")
 		}
+		if len(dozing) > 0 {
+			fmt.Fprintf(&b, "  idle for over two hours: %s\n", strings.Join(dozing, ", "))
+		}
 	}
 	if agent {
 		b.WriteString("\nSend to person/agent (like bob/main-1) to reach an agent: the agent whose work it is answers for it, " +
@@ -498,6 +506,10 @@ func whoText(s ipc.Snapshot, agent bool, caller string) string {
 	}
 	return b.String()
 }
+
+// dozeAfter is how long an agent stays idle before who names it only, in one line with its person's others: the
+// console folds them away at the same age.
+const dozeAfter = 2 * time.Hour
 
 // nearText says, for the agent called caller, which agents to talk to first: those changing files it changes, and
 // those in its repo. "" when there are none, or no caller.
