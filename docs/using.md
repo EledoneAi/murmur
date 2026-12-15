@@ -325,7 +325,8 @@ For each coding tool it finds, and only those:
 - **Claude Code**, `~/.claude/settings.json`: a `SessionStart` hook that starts murmur's background process and
   briefs the session on the team (who else works in its repo, overlapping files, waiting messages, the team's
   agreements), a `PreToolUse` hook on `Edit`, `MultiEdit`, `Write` and `NotebookEdit` that checks a file before an
-  agent changes it, a `Notification` hook that reports when an agent waits for its person, and permission for the
+  agent changes it, `PermissionRequest` and `Notification` hooks that report when an agent waits for its person (in the
+  background: they decide nothing), and permission for the
   three tools (`mcp__murmur__who`, `mcp__murmur__send`, `mcp__murmur__btw`). `crossSessionInbound: "accept"` in the
   same file, only if you say yes. Claude Code delivers messages between sessions from version 2.1.224; its agents can
   be asked by the way from 2.1.292. A session in `bypassPermissions` mode without this setting holds each message for
