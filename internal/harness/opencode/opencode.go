@@ -24,8 +24,12 @@ import (
 
 const Name = "opencode"
 
-// MinVersion is the oldest OpenCode whose plugin API murmur's plugin was written against.
-const MinVersion = "1.19.0"
+// MinVersion is the oldest OpenCode whose plugin API murmur's plugin was written against, and MaxVersion the first
+// that doesn't load it: OpenCode 2 runs no plugin written for 1.x.
+const (
+	MinVersion = "1.19.0"
+	MaxVersion = "2.0.0"
+)
 
 //go:embed plugin.js
 var plugin string
@@ -119,11 +123,19 @@ func (o OpenCode) Checks() []protocol.Check {
 }
 
 func version() []protocol.Check {
-	v := harness.Version("opencode")
-	if v == "" {
-		return nil
+	if v := harness.Version("opencode"); v != "" {
+		return []protocol.Check{versionCheck(v)}
 	}
-	return []protocol.Check{harness.Check(!release.Older(v, MinVersion), "Version", v, v+": murmur's plugin needs "+MinVersion+" or later")}
+	return nil
+}
+
+// versionCheck is doctor's check of OpenCode version v.
+func versionCheck(v string) protocol.Check {
+	if !release.Older(v, MaxVersion) {
+		return harness.Check(false, "Version", v, v+": OpenCode 2 loads no plugin written for 1.x, as murmur's is; "+
+			"OpenCode 1.x (npm i -g opencode-ai) runs it")
+	}
+	return harness.Check(!release.Older(v, MinVersion), "Version", v, v+": murmur's plugin needs "+MinVersion+" or later")
 }
 
 // input is what the plugin sends a hook: its session, OpenCode's process, the socket it listens on, and the tool call.

@@ -159,7 +159,7 @@ jobs:
           done
           docker logs hub
           exit 1
-      # The variant with Litestream (deploy/litestream), from the same build stage.
+      # The variant with Litestream (docs/self-hosting.md), from the same build stage. The release workflow publishes it.
       - uses: docker/build-push-action@v7
         with:
           context: .

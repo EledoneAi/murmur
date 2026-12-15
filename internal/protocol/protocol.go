@@ -16,6 +16,7 @@ import (
 // already record; agents never fill any of it in.
 type Agent struct {
 	Name   string   `json:"name"`
+	Aka    []string `json:"aka,omitempty"`    // the names it had before in this session: messages to them still reach it
 	Repo   string   `json:"repo,omitempty"`   // owner/name from the git origin, or the folder name outside git
 	Branch string   `json:"branch,omitempty"` //
 	Title  string   `json:"title,omitempty"`  // the title Claude Code keeps for the conversation
@@ -58,8 +59,9 @@ const (
 )
 
 // Btw is a question asked of an agent by the way, and its answer. A throwaway copy of the agent's conversation, on
-// its person's laptop, answers it: the agent itself never sees the question. The asking laptop chooses the ID and
-// asks again under it until the answer comes; the answering laptop answers a question it has seen from its history.
+// its person's laptop, answers it: the agent itself never sees the question. The asking laptop chooses the ID, asks
+// once, and knows the answers to its question by that ID and by who asks; the answering laptop answers a question
+// it has seen from its history.
 type Btw struct {
 	ID string `json:"id"`
 	// From is who asks: a person, "alice", or one of their agents, "alice/main-1". The asking laptop names its agent
@@ -72,10 +74,6 @@ type Btw struct {
 	Note     string `json:"note,omitempty"`   // on btw-answer: where the question stands, not final ("waits for bob")
 	Tokens   int    `json:"tokens,omitempty"` // on btw-answer: the conversation the copy read, in tokens
 	At       int64  `json:"at"`
-	// Again, on btw, says the asking laptop asks again a question that went to a hub before (after a reconnect, or on
-	// its timer). A hub that doesn't know it, having restarted since, doesn't refuse it while the agent's person has
-	// no laptop online: theirs may not have reconnected yet.
-	Again bool `json:"again,omitempty"`
 }
 
 // Final says the answer is in, or won't come.
@@ -171,7 +169,8 @@ const (
 	FrameMsg       = "msg"
 	FrameAck       = "ack"
 	// A question by the way goes from the asking laptop through the hub to the laptop of the agent asked (Btw); its
-	// answers go back the same way, notes first, then one final answer or error. Never kept for an offline laptop.
+	// answers go back through the hub to the asker's laptops, notes first, then one final answer or error. Never kept
+	// for an offline laptop.
 	FrameBtw       = "btw"
 	FrameBtwAnswer = "btw-answer"
 )
@@ -192,7 +191,6 @@ type Frame struct {
 	T        string    `json:"t"`
 	Protocol int       `json:"p,omitempty"` // on hello
 	Version  string    `json:"v,omitempty"` // the laptop's release on hello, the team's on welcome
-	Host     string    `json:"host,omitempty"`
 	Me       *Person   `json:"me,omitempty"`
 	Agents   []Agent   `json:"agents,omitempty"`
 	People   []Person  `json:"people,omitempty"`
@@ -287,6 +285,48 @@ func Split(addr string) (person, agent string) {
 	person, agent, _ = strings.Cut(strings.TrimSpace(addr), "/")
 	return strings.ToLower(strings.TrimSpace(person)), strings.TrimSpace(agent)
 }
+
+// NameKey is an agent's name as an address: lower case, accents taken off Latin letters, and every run of anything
+// but letters and digits one dash, 48 runes at most. "Gestion des quantités" is gestion-des-quantites. Laptops name
+// agents with it, and the hub matches addresses by it, so a name a model retypes from a title still reaches it.
+func NameKey(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(name) {
+		if unicode.In(r, unicode.Mn, unicode.Cf) { // an accent written apart, a soft hyphen, a joiner: nothing to see
+			continue
+		}
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			dash = b.Len() > 0
+			continue
+		}
+		if dash {
+			b.WriteByte('-')
+			dash = false
+		}
+		if f, ok := folds[r]; ok {
+			b.WriteString(f)
+		} else {
+			b.WriteRune(r)
+		}
+	}
+	k := []rune(b.String())
+	return strings.TrimRight(string(k[:min(len(k), 48)]), "-")
+}
+
+// folds takes the accents off the Latin letters teams write titles in.
+// ponytail: Latin-1 and the common Latin Extended-A letters only; golang.org/x/text's norm if other scripts need it.
+var folds = func() map[rune]string {
+	m := map[rune]string{'œ': "oe", 'æ': "ae", 'ß': "ss"}
+	for base, accented := range map[string]string{"a": "àáâãäåāăą", "c": "çćč", "d": "ď", "e": "èéêëēėęě", "g": "ğ",
+		"i": "ìíîïīį", "l": "ł", "n": "ñńň", "o": "òóôõöøō", "r": "ř", "s": "śšş", "t": "ť", "u": "ùúûüūůű", "y": "ýÿ",
+		"z": "źżž"} {
+		for _, r := range accented {
+			m[r] = base
+		}
+	}
+	return m
+}()
 
 // Person of an address, for "bob/main-1" or "bob".
 func PersonOf(addr string) string {
@@ -429,12 +469,19 @@ func (a *Agent) Clean() {
 	for i := range a.Also {
 		a.Also[i] = Clean(Cut(a.Also[i], 200), false)
 	}
+	a.Aka = a.Aka[max(0, len(a.Aka)-MaxAka):]
+	for i := range a.Aka {
+		a.Aka[i] = NameKey(a.Aka[i])
+	}
 	if a.Btw != BtwApprove && a.Btw != BtwAuto && a.Btw != BtwMine {
 		a.Btw = ""
 	}
 	a.Context = min(max(a.Context, 0), 100)
 	a.Added, a.Deleted, a.Changed = max(a.Added, 0), max(a.Deleted, 0), max(a.Changed, 0)
 }
+
+// MaxAka is how many former names an agent keeps as addresses: the newest.
+const MaxAka = 8
 
 const kinds = string(KindRead) + string(KindEdit) + string(KindRun) + string(KindWeb) + string(KindSubagent) + string(KindMessage)
 

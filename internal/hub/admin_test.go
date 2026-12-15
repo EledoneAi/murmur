@@ -264,7 +264,7 @@ func TestAdminChangesSettings(t *testing.T) {
 	s := tm.h.Settings()
 	if s.SendsPerMinute != 35 || s.UpdatePolicy != "notify" || s.MinVersion != "1.4.0" || s.ReleaseCheck ||
 		!slices.Equal(s.IgnoredPaths, []string{"traces/**", "Vendor/*.Go"}) || !slices.Equal(s.AllowedDomains, []string{"x.com"}) ||
-		s.LoopMax != Defaults().LoopMax || s.TimeZone != "UTC" || s.UpdatedBy != "alice" {
+		s.LoopMax != Defaults().LoopMax || s.UpdatedBy != "alice" {
 		t.Fatalf("settings: %+v", s)
 	}
 	if saved.Values != valuesOf(s) || saved.Values.IgnoredPaths != "traces/**\nVendor/*.Go" || saved.UpdatedBy != "alice" ||
@@ -291,15 +291,11 @@ func TestAdminChangesSettings(t *testing.T) {
 		{"min_version", "latest", `Oldest accepted version "latest": write it like 1.4.0.`},
 		{"ignored_paths", "src/[", `Ignored path "src/["`},
 		{"update_policy", "sometimes", "Update policy"},
-		{"work_end", 8, "The working day must end after it starts."},
-		{"time_zone", "Mars/Olympus", "Time zone"},
-		{"chat_kind", "irc", "Chat kind"},
 		{"agreements", strings.Repeat("a", 4001), "longer than 4000 characters"},
-		{"weekdays", "yes", "true or false"},
 		{"btw", "yes", "true or false"},
 		{"btw_per_hour", 0, "Questions by the way per hour must be between 1 and 1000."},
 		{"allowed_domains", "y.org", "doesn't know"}, // who may join is on the people page
-		{"github_secret_set", false, "doesn't know"},
+		{"chat_webhook", "https://chat.example/hook", "doesn't know"},
 	} {
 		status, p := tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]any{c.field: c.value}, nil)
 		if status != http.StatusBadRequest || p.Field != c.field || !strings.Contains(p.Error, c.want) {
@@ -692,40 +688,13 @@ func TestAdminEventLog(t *testing.T) {
 	}
 }
 
-// The settings never show GitHub's secret and token: left out or empty they stay, a new value replaces them, and
-// forgetting clears them. The chat and the agreements are saved as typed.
-func TestAdminSecretsAndChat(t *testing.T) {
-	tm := newTeam(t, Config{Seed: seed(func(s *Settings) { s.GitHubWebhookSecret, s.GitHubToken = "old-secret", "old-token" })}, nil)
-	var view settingsView
-	if _, body := tm.get(t, tm.alice, "/api/admin/settings"); strings.Contains(body, "old-") {
-		t.Fatal("the settings show a stored secret")
-	}
-	if tm.call(t, tm.alice, http.MethodGet, "/api/admin/settings", nil, &view); !view.GitHubSecretSet || !view.GitHubTokenSet {
-		t.Fatalf("the settings don't say the secret and token are set: %+v", view)
-	}
-	var saved struct {
-		OK bool `json:"ok"`
-		settingsView
-	}
-	status, _ := tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]any{"chat_webhook": " https://chat.example/hook ",
-		"chat_kind": "slack", "agreements": "Message the agent changing a file before you change it.\r\nAsk a person only for decisions.\n",
-		"github_secret": "", "github_token": "  "}, &saved)
-	s := tm.h.Settings()
-	if status != http.StatusOK || s.GitHubWebhookSecret != "old-secret" || s.GitHubToken != "old-token" || s.ChatWebhook != "https://chat.example/hook" ||
-		s.ChatKind != "slack" || s.Agreements != "Message the agent changing a file before you change it.\nAsk a person only for decisions." {
-		t.Fatalf("kept: %d %+v", status, s)
-	}
-	if !saved.GitHubSecretSet || saved.Values.ChatKind != "slack" {
-		t.Fatalf("answer: %+v", saved)
-	}
-	tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]any{"github_token": "new-token", "forget_github_secret": true}, &saved)
-	if s := tm.h.Settings(); s.GitHubWebhookSecret != "" || s.GitHubToken != "new-token" || saved.GitHubSecretSet || !saved.GitHubTokenSet {
-		t.Fatalf("changed: %+v, answered %+v", s, saved)
-	}
-	s = tm.h.Settings()
-	if status, p := tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]string{"chat_webhook": "http://chat.example/hook"}, nil); status != http.StatusBadRequest ||
-		p.Field != "chat_webhook" || p.Error != "The chat webhook must be an https:// address." || !reflect.DeepEqual(tm.h.Settings(), s) {
-		t.Fatalf("a webhook over plain http: %d %+v", status, p)
+// The agreements are saved as typed, with the line breaks of a form turned into plain ones.
+func TestAdminAgreementsTidied(t *testing.T) {
+	tm := newTeam(t, Config{}, nil)
+	status, _ := tm.call(t, tm.alice, http.MethodPost, "/api/admin/settings", map[string]any{
+		"agreements": "Message the agent changing a file before you change it.\r\nAsk a person only for decisions.\n"}, nil)
+	if s := tm.h.Settings(); status != http.StatusOK || s.Agreements != "Message the agent changing a file before you change it.\nAsk a person only for decisions." {
+		t.Fatalf("agreements: %d %q", status, s.Agreements)
 	}
 }
 
@@ -788,4 +757,12 @@ func TestAdminPages(t *testing.T) {
 			t.Errorf("%s signed out: %d", p, resp.StatusCode)
 		}
 	}
+}
+
+// UnmarshalJSON reads a stamp back, for the tests.
+func (t *stamp) UnmarshalJSON(b []byte) error {
+	var at time.Time // null leaves it zero
+	err := json.Unmarshal(b, &at)
+	*t = stamp(at)
+	return err
 }

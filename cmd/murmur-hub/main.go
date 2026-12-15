@@ -67,7 +67,6 @@ func run(log *slog.Logger) error {
 		Instance:  os.Getenv("INSTANCE_ID"),
 		// TRUST_PROXY=1: the hub runs behind a proxy that appends the client's address to X-Forwarded-For
 		TrustProxy: os.Getenv("TRUST_PROXY") == "1",
-		GitHubURL:  os.Getenv("GITHUB_URL"),
 		Log:        log,
 	}
 	if len(cfg.Secret) < 16 {

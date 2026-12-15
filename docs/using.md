@@ -10,7 +10,7 @@ murmur join murmur.example.com
 ```
 
 `murmur join` signs the laptop in through your team's identity provider, in your browser, and connects each coding
-tool installed on the laptop: Claude Code, Codex, Cursor, OpenCode, Copilot CLI, Gemini CLI and Antigravity
+tool installed on the laptop: Claude Code, Codex, Grok Build (formerly Cursor), OpenCode, Copilot CLI, Gemini CLI and Antigravity
 ([below](#what-murmur-join-changes) says what it changes). It leaves alone the tools it doesn't find; run it again
 after you install another. Run it once per laptop; `murmur` alone asks for the hub
 on a laptop that hasn't joined one. Murmur runs on macOS and Linux, and on Windows inside WSL.
@@ -112,10 +112,10 @@ the footer names the keys for the selection that the screen doesn't show already
 | `↑↓` `j` `k`, `←→` `h` `l`, `[` `]`, `home` `end` | move, fold, go to the previous or next constellation, to the top or the bottom |
 | `t`, `m`, `a` | the scope tabs: Team, Mine, All; past ten people, `m` is Near me |
 | `n`, `g` | next thing that needs you; go to your agent's terminal to answer it (tmux, iTerm2, WezTerm, kitty) |
-| `⏎`, `w`, `r` | open the conversation, write in it, reply |
+| `⏎`, `w`, `r` | open the conversation, write in it, reply: an agent's row opens that agent's own, everything it said and was told, and writes to it alone; a constellation's header opens the constellation's |
 | `b` | ask the selected agent something by the way ([below](#asking-by-the-way)) |
 | `␣` | the inspector: everything known about an agent |
-| `y`, `x` | let a held message through, or drop it; share an answer by the way once you have read it whole, or drop it; run or decline a cold question; `x` also marks a question or a conversation done |
+| `y`, `x` | let a held message through, or drop it; share an answer by the way once you have read it whole, or drop it; run or decline a cold question; `x` also marks a question or a conversation done, and says an agent murmur shows waiting for you doesn't (its terminal asks nothing): it shows idle until it works again |
 | `z`, `N`, `*` | mute where messages come from; nudge a teammate whose agent waits for them; pin a constellation |
 | `c`, `o`, `i` | copy an address, open a pull request, introduce two agents out of tune |
 | `:` or `⌃k`, `/`, `p` | palette, filter, people |
@@ -155,8 +155,9 @@ or being answered, which takes a few seconds. Then the answer, with how much the
 prints the answer when it comes; past about two minutes, it says where the question stands, and the answer shows in
 the console, or in a notification. Your own agents answer you at once, on this laptop or your others. On your own
 (`murmur solo`), only this laptop's agents can be asked: a teammate's agent needs your team's hub, and murmur says so
-at once. While the answer hasn't come, your laptop asks again every two minutes, so a question whose agent's laptop is
-away or restarting goes once it is back; after a day without an answer, the question fails. Murmur's background
+at once. Your laptop asks once: if the agent's laptop is away, murmur says so at once and you ask again once it is back.
+The answer to a question that has gone can take hours, as its person may have to share it; after a day without an
+answer, the question fails. Murmur's background
 process stays up while one of your questions waits, even with no agent or console open, to hear the answer.
 
 **When an agent asks**, with `btw`, it learns what another agent is doing, has found or knows, without interrupting
@@ -254,13 +255,25 @@ in how a message reaches their agents:
 | Codex | its hooks | the name you give with `/rename` | after a tool call, or at the end of a turn; an idle agent gets it with your next prompt | approval requests |
 | Gemini CLI | its hooks | none | as Codex | tool confirmations |
 | Copilot CLI | its hooks | none | after a tool call, or at the end of a turn; an idle agent gets it once it works again | permission prompts |
-| Cursor | its hooks, in the editor and the CLI | none | as Copilot CLI | no: Cursor has no hook for it |
-| Antigravity | its hooks, in the CLI, the app and the IDE | none | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
+| Grok Build app (Cursor) | its hooks, in the editor and the `cursor-agent` CLI | none | as Copilot CLI | no: it has no hook for it |
+| Grok Build TUI (`grok`) | its hooks | none | as Copilot CLI | no: its notification hook's input isn't documented |
+| Antigravity | its hooks, in the CLI, the app and the IDE | Antigravity's, for its CLI's conversations | before each step of the agent, or at the end of a turn; an idle agent starts a turn once it has left murmur's `wait` running (below), and gets it with your next prompt until then | no: Antigravity has no hook for it |
 
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
   Murmur names a Claude Code or Antigravity session after its id, `claude-0905` for `0905d316-…` or `antigravity-f67b`,
   unless you named it (`/rename`, `claude --name`), and the others' after the tool: `codex-1`, `cursor-2`. A session
-  keeps its name while it runs, across restarts of murmur.
+  keeps its name while it runs, across restarts of murmur, and across `/clear` and `/resume`, which move it to another
+  conversation in the same process. A name you give becomes an address, `Billing fix` as `billing-fix`, with `-2` when
+  another of your agents on the laptop has it; an address written as the name was (`bob/Billing fix`) still reaches
+  it, and so do the names it had before in its session, once you rename it.
+- **Answers.** A Claude Code agent gets each message as one from another session, and may answer with Claude Code's
+  own `SendMessage`: murmur hands the message from a socket of its own that stands for the sender, and sends the
+  answer on, as the agent, under the topic of their exchange. Agents of the other tools answer with murmur's `send`.
+- **Whom agents talk to.** `who`, asked by an agent, starts with the agents changing files it changes and those in its
+  repo. An agent's message to a teammate who has agents on murmur goes to their agents instead: murmur lists them and
+  says why, since the teammate would only send it on, and the agent writes to the one whose work it is about, or
+  sends again with `to_person` for what only the teammate can decide. Its own person always gets it. `murmur send`
+  and `murmur btw` run from an agent's shell send and ask as that agent.
 - **Where an agent works.** Its repo and branch are those of the checkout it works in now: one it moved to (`cd`, a
   worktree) or one it edits files in, not the folder it started in. Claude Code titles a conversation once, from its
   first prompt. Murmur checks the title when the work may have moved on: when a turn ends in another repo or on
@@ -281,25 +294,28 @@ in how a message reaches their agents:
   without saying so leaves the console after 12 hours without a hook.
 - **Gemini CLI** has folder trust on by default, and in a folder you haven't trusted it runs no hooks and no MCP
   server: murmur doesn't see its sessions there. Trust each project folder when Gemini CLI asks.
-- **Cursor** also runs the hooks in `~/.claude/settings.json`. When `murmur join` set Cursor up, murmur's hooks
-  there step aside inside Cursor, so nothing runs twice.
+- **Cursor**, now the Grok Build app, also runs the hooks in `~/.claude/settings.json`. When `murmur join` set it
+  up, murmur's hooks there step aside inside it, so nothing runs twice. Grok Build's terminal app, `grok`, runs the
+  hooks in `~/.claude/settings.json` and `~/.cursor/hooks.json` as well: murmur's step aside there for its own, so
+  run `murmur join` once `grok` is installed.
 - **Antigravity** runs its subagents' hooks under conversations of their own; murmur leaves those out, so a subagent
   never shows as an agent, and its edits aren't checked against other checkouts. Its app and IDE read the same hooks as
   its CLI, but only the CLI has been tried with murmur; before app 2.28.0, the app's subagents show as agents. A message
   goes on with a turn only when the agent ended the turn itself, not when it stopped for an error, its step limit or
-  you. Antigravity also loads the MCP servers in Gemini CLI's settings, so its agents may reach murmur's tools through
-  the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
-  Antigravity, they stay off: `murmur doctor` says so.
+  you. Antigravity imported Gemini CLI's MCP servers once, when it replaced Gemini CLI, so its agents may reach
+  murmur's tools through a copy of the server join gave Gemini CLI: either one speaks for the right agent. If you turn murmur's hooks off in
+  Antigravity, they stay off: `murmur doctor` says so. Once a minute, while Antigravity agents run, the daemon reads
+  `agy conversations list`: an agent shows the title Antigravity gave its conversation, and goes once no process has the
+  conversation open, as when you switch conversations, since Antigravity has no hook for that.
 - **An idle Antigravity agent** runs no hook, so murmur can't hand it anything. Antigravity starts a turn when a tool
   its agent left running in the background returns, so murmur's MCP server gives Antigravity's agents a `wait` tool.
-  At the end of a turn with no message waiting, murmur asks the agent to call it: you see `wait` start as a background
-  task, and one line that says it did. Nothing else changes for you: you prompt the agent as before, and the task
+  As a turn starts with no `wait` running, murmur asks the agent to call it along with its work: you see `wait` start as
+  a background task, and nothing else, as asking takes no step of its own. You prompt the agent as before, and the task
   stays. A message for the agent while it waits for you then makes `wait` return, Antigravity starts a turn, at your
-  cost as any turn is, and the message comes in with it. At the end of that turn murmur asks for another `wait`.
+  cost as any turn is, and the message comes in with it, with the ask for the next `wait`.
   No token changes hands and nothing leaves Antigravity's terminal sandbox. Messages still wait for your next prompt:
   - until the agent has called `wait`, and in `agy -p`, which prints one answer and exits, where murmur doesn't ask;
-  - when the agent doesn't call it: murmur asks at the end of a turn, never twice running, and stops after three
-    times with no `wait`;
+  - when the agent doesn't call it: murmur asks once a turn, and stops after three turns with no `wait`;
   - after a turn that you, an error or the step limit stopped: only an agent that ended its turn itself is woken;
   - once a turn murmur started never showed within half a minute, as when you turned murmur's hooks off.
 
@@ -314,7 +330,8 @@ For each coding tool it finds, and only those:
 - **Claude Code**, `~/.claude/settings.json`: a `SessionStart` hook that starts murmur's background process and
   briefs the session on the team (who else works in its repo, overlapping files, waiting messages, the team's
   agreements), a `PreToolUse` hook on `Edit`, `MultiEdit`, `Write` and `NotebookEdit` that checks a file before an
-  agent changes it, a `Notification` hook that reports when an agent waits for its person, and permission for the
+  agent changes it, `PermissionRequest` and `Notification` hooks that report when an agent waits for its person (in the
+  background: they decide nothing), and permission for the
   three tools (`mcp__murmur__who`, `mcp__murmur__send`, `mcp__murmur__btw`). `crossSessionInbound: "accept"` in the
   same file, only if you say yes. Claude Code delivers messages between sessions from version 2.1.224; its agents can
   be asked by the way from 2.1.292. A session in `bypassPermissions` mode without this setting holds each message for
@@ -332,8 +349,14 @@ For each coding tool it finds, and only those:
   in the editor's MCP allowlist in `permissions.json`, only where you keep one (an allowlist murmur created would
   replace the one in Cursor's settings), and `Mcp(murmur:who)`, `Mcp(murmur:send)` and `Mcp(murmur:btw)` in the
   CLI's `cli-config.json`.
+- **Grok Build TUI**, `~/.grok/hooks/murmur.json` (or `$GROK_HOME`), a file of murmur's own in Claude Code's layout:
+  hooks on `SessionStart`, `UserPromptSubmit`, `PreToolUse` (edits and murmur's tools, which it allows), `PostToolUse`,
+  `Stop` and `SessionEnd`. The MCP server in `config.toml`, in a block murmur writes as it does Codex's. It needs grok
+  2.0 or later, the one that runs Cursor's agent; murmur's support follows Grok Build's docs and hasn't met a real
+  install yet.
 - **OpenCode**, `~/.config/opencode/plugins/murmur.js`: murmur's plugin, which gives agents `murmur_who`,
-  `murmur_send` and `murmur_btw`.
+  `murmur_send` and `murmur_btw`. It is written for OpenCode 1.x (1.19 or later): OpenCode 2 loads no plugin written
+  for 1.x, and `murmur doctor` says so.
 - **Copilot CLI**, `~/.copilot/hooks/murmur.json` (or `$COPILOT_HOME`), a file of murmur's own, and the MCP server
   in `mcp-config.json`. Copilot asks before every MCP tool, so murmur's hook before edits and murmur's tools lets
   `murmur-who`, `murmur-send` and `murmur-btw` through, and lets everything through if murmur is gone.

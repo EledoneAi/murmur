@@ -266,9 +266,51 @@ func TestNamedAfterTheSession(t *testing.T) {
 	if got := nameOf("0905d316-e3c1-41cf"); got != "claude-0905d3" {
 		t.Fatalf("renamed %q", got)
 	}
-	write("0905d316-e3c1-41cf", "billing fix", "")
-	if got := nameOf("0905d316-e3c1-41cf"); got != "billing fix" {
+	write("0905d316-e3c1-41cf", "Billing fix", "")
+	if got := nameOf("0905d316-e3c1-41cf"); got != "billing-fix" {
 		t.Fatalf("its person's name became %q", got)
+	}
+	write("0905d316-e3c1-41cf", "Billing fix, v2", "")
+	if got := nameOf("0905d316-e3c1-41cf"); got != "billing-fix-v2" || !slices.Equal(d.sessions["claude/0905d316-e3c1-41cf"].aka, []string{"claude-0905d3", "billing-fix"}) {
+		t.Fatalf("renamed %q, aka %v", got, d.sessions["claude/0905d316-e3c1-41cf"].aka)
+	}
+}
+
+// /clear moves a process to another conversation: it stays the same agent, under the same name, and the id its MCP
+// server knows it by still names it. A daemon that starts after the /clear names it after the process's first
+// conversation, as Claude Code records it.
+func TestClearKeepsTheAgent(t *testing.T) {
+	ccDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", ccDir)
+	_ = os.MkdirAll(filepath.Join(ccDir, "sessions"), 0o700)
+	pid := os.Getpid()
+	write := func(entry string) {
+		if err := os.WriteFile(filepath.Join(ccDir, "sessions", fmt.Sprintf("%d.json", pid)), []byte(entry), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := func() *Daemon {
+		return &Daemon{sessions: map[string]*session{}, hints: map[string]string{}, watched: map[string]string{}, held: map[string][]heldMsg{},
+			kick: make(chan struct{}, 1)}
+	}
+	d := fresh()
+	write(fmt.Sprintf(`{"pid":%d,"sessionId":"aaaa1111-0000","cwd":%q,"name":"x","nameSource":"auto","status":"idle","procStart":"1"}`, pid, t.TempDir()))
+	d.scan(claude.Name, claude.Claude{})
+	cleared := fmt.Sprintf(`{"pid":%d,"sessionId":"bbbb2222-0000","cwd":%q,"name":"y","nameSource":"auto","status":"idle","procStart":"1",
+		"formerNames":[{"name":"x","sessionId":"aaaa1111-0000"}]}`, pid, t.TempDir())
+	write(cleared)
+	d.scan(claude.Name, claude.Claude{})
+	d.mu.Lock()
+	s, sender := d.sessions["claude/bbbb2222-0000"], d.senderLocked(ipc.Request{Harness: claude.Name, PID: pid, Session: "aaaa1111-0000"})
+	d.mu.Unlock()
+	if len(d.sessions) != 1 || s == nil || s.name != "claude-aaaa" || sender != s {
+		t.Fatalf("after /clear: %d sessions, %+v, the MCP server's session is %+v", len(d.sessions), s, sender)
+	}
+	d = fresh()
+	write(cleared)
+	d.scan(claude.Name, claude.Claude{})
+	if s := d.sessions["claude/bbbb2222-0000"]; s == nil || s.name != "claude-aaaa" {
+		t.Fatalf("a daemon that started since named it %+v", s)
 	}
 }
 
@@ -1099,10 +1141,10 @@ func TestHookedSessions(t *testing.T) {
 	}
 }
 
-// An Antigravity agent leaves murmur's wait running in the background, which murmur asks for at the end of a turn: a
-// message for the session while it waits for its person lets the wait go, Antigravity starts a turn, and its hook
-// carries the message. The agent is asked again once that turn ends, never twice running, and three times at most
-// when no wait comes. A session at work keeps its wait, and so does one its person or an error stopped. A wait that
+// An Antigravity agent leaves murmur's wait running in the background, which murmur asks for as a turn starts, with
+// its work, never at its end: a message for the session while it waits for its person lets the wait go, Antigravity
+// starts a turn, and its hook carries the message and asks for the next wait. It asks once a turn, and in three turns
+// at most when no wait comes. A session at work keeps its wait, and so does one its person or an error stopped. A wait that
 // is gone is held no more, a message that came while none was held lets the next one go at once, and only a tool that
 // starts a turn that way gets one.
 func TestWaitStartsATurn(t *testing.T) {
@@ -1172,34 +1214,38 @@ func TestWaitStartsATurn(t *testing.T) {
 		t.Fatalf("before the session's first hook: %+v %v", r, ok)
 	}
 	hook(harness.Start, harness.Event{Carries: true})
-	hook(harness.Prompt, harness.Event{Carries: true})
-	// asked at the end of a turn; an agent that ends its turn again without a wait isn't asked twice running
-	if got := hook(harness.Stop, carries); !strings.Contains(got, asks) || c1().status != protocol.StatusIdle {
-		t.Fatalf("at the end of its first turn: %q, %s", got, c1().status)
+	// asked as its turn starts, once a turn: never at its end, where asking would take a step of its own
+	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, asks) {
+		t.Fatalf("as its first turn starts: %q", got)
 	}
-	if got := hook(harness.Stop, carries); got != "" {
-		t.Fatalf("asked twice running: %q", got)
+	if got := hook(harness.Prompt, harness.Event{Carries: true}); got != "" {
+		t.Fatalf("asked twice in a turn: %q", got)
+	}
+	if got := hook(harness.Prompt, harness.Event{Carries: true, Sub: true}); got != "" {
+		t.Fatalf("a subagent asked: %q", got)
+	}
+	if got := hook(harness.Stop, carries); got != "" || c1().status != protocol.StatusIdle {
+		t.Fatalf("at the end of its first turn: %q, %s", got, c1().status)
 	}
 	if note := send("m1"); !strings.Contains(note, waits) {
 		t.Fatalf("with no wait held: %q", note)
 	}
-	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, "ping m1") {
+	// asked again as the next turn starts, with what waited; this time the agent calls wait, and ends its turn with it
+	// running
+	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, "ping m1") || !strings.Contains(got, asks) {
 		t.Fatalf("with its person's prompt: %q", got)
 	}
-	// asked again at the end of the next turn; this time the agent calls wait, and ends its turn with it running
-	if got := hook(harness.Stop, carries); !strings.Contains(got, asks) {
-		t.Fatalf("at the end of its next turn: %q", got)
-	}
-	hook(harness.Prompt, harness.Event{Carries: true})
 	w1 := wait(mine)
 	held(1)
 	if a := c1(); a.asks != 0 || a.asked {
 		t.Fatalf("asks counted once a wait is held: %+v", a)
 	}
 	if got := hook(harness.Stop, carries); got != "" { // were Antigravity to say nothing runs
+		t.Fatalf("at the end of a turn with a wait held: %q", got)
+	}
+	if got := hook(harness.Prompt, harness.Event{Carries: true}); got != "" {
 		t.Fatalf("asked with a wait held: %q", got)
 	}
-	hook(harness.Prompt, harness.Event{Carries: true})
 	// a session at work keeps its wait: the message leaves with its hooks
 	if note := send("m2"); note != "" || c1().waiters != 1 {
 		t.Fatalf("to a session at work: %q, %d waits", note, c1().waiters)
@@ -1223,13 +1269,12 @@ func TestWaitStartsATurn(t *testing.T) {
 	if note := send("m4"); note != "" {
 		t.Fatalf("a second message before the turn shows: %q", note)
 	}
-	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, "ping m3") || !strings.Contains(got, "ping m4") {
+	// the turn that starts carries them, and asks for the next wait
+	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, "ping m3") || !strings.Contains(got, "ping m4") ||
+		!strings.Contains(got, asks) {
 		t.Fatalf("the turn that starts: %q", got)
 	}
-	// and the agent is asked for another at the end of that turn
-	if got := hook(harness.Stop, carries); !strings.Contains(got, asks) {
-		t.Fatalf("after the turn murmur started: %q", got)
-	}
+	hook(harness.Stop, carries)
 	hook(harness.Prompt, harness.Event{Carries: true})
 	// a wait called in the middle of a turn is held, whatever is queued: the turn's next hook carries that
 	d.mu.Lock()
@@ -1279,12 +1324,12 @@ func TestWaitStartsATurn(t *testing.T) {
 	if got := hook(harness.Prompt, harness.Event{Carries: true}); !strings.Contains(got, "ping m7") {
 		t.Fatalf("the turn that starts: %q", got)
 	}
-	// an agent that never calls it is asked three times at most
-	for i, want := range []bool{true, false, true, false, true, false, false, false} {
-		if got := hook(harness.Stop, carries); strings.Contains(got, asks) != want || (!want && got != "") {
-			t.Fatalf("end of turn %d without a wait: %q", i, got)
+	// an agent that never calls it is asked in three turns at most: the one above, and two more
+	for i, want := range []bool{true, true, false, false} {
+		hook(harness.Stop, carries)
+		if got := hook(harness.Prompt, harness.Event{Carries: true}); strings.Contains(got, asks) != want {
+			t.Fatalf("turn %d without a wait: %q", i, got)
 		}
-		hook(harness.Prompt, harness.Event{Carries: true})
 	}
 	// only a tool that starts a turn when a wait returns gets one
 	hook(harness.Start, harness.Event{Harness: "codex", SessionID: "t1"})
@@ -1314,6 +1359,7 @@ func TestAntigravityNames(t *testing.T) {
 		t.Fatalf("prefix collision: %q", got)
 	}
 	d.onHook(harness.Event{Kind: harness.End, Harness: "antigravity", SessionID: "f67b1b23-1d2b-4249-a31c-4da6b4ec0328", PID: pid})
+	pid = os.Getppid() // another process: the same one would be /clear, which keeps the name
 	if got := start("0905d316-0000-0000-0000-000000000000"); got != "antigravity-0905" {
 		t.Fatalf("new session after close: %q", got)
 	}

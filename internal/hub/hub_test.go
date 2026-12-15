@@ -39,7 +39,7 @@ type laptop struct {
 
 func connect(t *testing.T, url, token string, agents ...protocol.Agent) *laptop {
 	t.Helper()
-	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Host: "test", Agents: agents})
+	return connectWith(t, url, token, protocol.Frame{T: protocol.FrameHello, Protocol: protocol.Version, Agents: agents})
 }
 
 // connectWith connects a laptop that says this hello.
@@ -880,5 +880,35 @@ func TestColours(t *testing.T) {
 	}
 	if got["zoe"] != 0 || got["bob"] != 1 || got["ann"] != 2 || got["late"] != 4 {
 		t.Fatalf("colours %v", got)
+	}
+}
+
+// An agent is reached by its name, by its name as an address, and by the names it had before in its session; the
+// message reaches its laptop under the name it has now.
+func TestAddressesFindRenamedAgents(t *testing.T) {
+	st := store.NewMemory()
+	ctx := context.Background()
+	for _, u := range []store.User{{Email: "alice@x.com", Handle: "alice"}, {Email: "bob@x.com", Handle: "bob"}} {
+		_ = st.PutUser(ctx, u)
+		_ = st.PutDevice(ctx, store.Device{ID: "d-" + u.Handle, Email: u.Email, TokenHash: hashToken("tok-" + u.Handle), Created: time.Now()})
+	}
+	h, err := newHub(t, Config{Secret: []byte("0123456789abcdef")}, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	alice := connect(t, srv.URL, "tok-alice", protocol.Agent{Name: "a1", Status: "busy"})
+	bob := connect(t, srv.URL, "tok-bob", protocol.Agent{Name: "gestion-des-quantites", Aka: []string{"etan-gestion-aef2d6"}, Status: "busy"})
+	for i, to := range []string{"bob/gestion-des-quantites", "bob/Gestion des quantités", "bob/etan-gestion-aef2d6"} {
+		id := fmt.Sprintf("m%d", i)
+		alice.send(protocol.Frame{T: protocol.FrameSend, Msg: &protocol.Msg{ID: id, From: "a1", To: to, Text: "hi"}})
+		if f := bob.expect(func(f protocol.Frame) bool { return f.T == "msg" && f.Msg.ID == id && !f.Echo }); f.Msg.To != "bob/gestion-des-quantites" {
+			t.Errorf("sent to %s, it came to %s", to, f.Msg.To)
+		}
+	}
+	alice.send(protocol.Frame{T: protocol.FrameSend, Msg: &protocol.Msg{ID: "m9", From: "a1", To: "bob/gestion", Text: "hi"}})
+	if a := alice.expect(func(f protocol.Frame) bool { return f.T == "ack" && f.ID == "m9" }); a.OK {
+		t.Fatal("a part of a name reached an agent")
 	}
 }

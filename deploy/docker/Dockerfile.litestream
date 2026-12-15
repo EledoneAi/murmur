@@ -2,7 +2,7 @@
 #
 # The published hub image with Litestream, tagged <version>-litestream: the image of Dockerfile.release, plus
 # Litestream, which copies the sqlite file to object storage as it changes and restores it when a new container
-# starts without one. deploy/litestream explains when to use it. GoReleaser assembles it (the murmur-hub-litestream
+# starts without one. docs/self-hosting.md explains when to use it. GoReleaser assembles it (the murmur-hub-litestream
 # entry of dockers_v2 in .goreleaser.yaml); to build it from source, use deploy/docker/Dockerfile with
 # --target litestream.
 
@@ -13,7 +13,7 @@ COPY dist/client/ dist/checksums.txt dist/checksums.txt.sig /usr/share/murmur/di
 # Litestream's own image carries a static binary for each platform. Keep the version in step with Dockerfile.
 COPY --from=docker.io/litestream/litestream:0.5.17@sha256:4b02b9859a6b6b4087d8b8944e15f7e984bd7957cba322bbeee38b0e27b9656a \
      /usr/local/bin/litestream /usr/local/bin/litestream
-COPY deploy/litestream/litestream.yml /etc/litestream.yml
+COPY deploy/docker/litestream.yml /etc/litestream.yml
 # WORKDIR creates /data owned by the image's user (nonroot), so a named volume mounted there starts out writable.
 WORKDIR /data
 VOLUME /data

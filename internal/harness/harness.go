@@ -61,6 +61,34 @@ type Pusher interface {
 	Push(s Session, text string) error
 }
 
+// Replier is a Pusher whose sessions answer a message with the harness's own tool for messages between sessions
+// (Claude Code's SendMessage): it hands the message as one from the socket replyTo, which stands for the sender from.
+type Replier interface {
+	PushFrom(s Session, text, from, replyTo string) error
+}
+
+// Unwrap is the text of a message a Replier's session answered with, without the envelope its harness wrapped it in.
+func Unwrap(text string) string {
+	text = strings.TrimSpace(text)
+	if first, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(first, "<cross-session-message") {
+		text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "</cross-session-message>"))
+	}
+	return text
+}
+
+// Surveyor is a harness that lists its conversations, run with its own program exe, quickly enough to do it every
+// minute (Antigravity's agy conversations list): the title it gives each, which its hooks don't, and whether a process
+// has it open. A conversation it doesn't list says nothing.
+type Surveyor interface {
+	Survey(exe string) map[string]Conversation
+}
+
+// Conversation is one conversation as a Surveyor lists it.
+type Conversation struct {
+	Title string
+	Open  bool
+}
+
 // Waker is a harness whose session murmur can start a turn in while it waits for its person. Antigravity starts one
 // when a tool its agent left running in the background ends: murmur's wait, which the daemon asks the agent to call at
 // the end of a turn and lets go when a message comes. The messages themselves still leave with its hooks' answers,
@@ -193,6 +221,7 @@ type StartChecker interface {
 type Session struct {
 	Harness    string
 	ID         string
+	First      string // the id of the first conversation its process had, when the harness records it: /clear moves it on
 	PID        int
 	Started    string
 	Name       string // the harness's name for it; the daemon names the sessions of harnesses that don't
@@ -355,22 +384,14 @@ func ShellQuote(s string) string {
 }
 
 // hookCommand is murmur's hook command as join writes it: the murmur binary, quoted when its path needs it, hook,
-// the harness and the event. 1.0.1 wrote it without the harness, for Claude Code's start, edit and notify. Copilot's
-// and Antigravity's end with || true, so a missing binary never refuses a tool.
+// the harness and the event. Copilot's and Antigravity's end with || true, so a missing binary never refuses a tool.
 var hookCommand = regexp.MustCompile(`^('(?:[^']|'\\'')*/murmur'|[^\s'"]*/murmur|murmur) hook ` +
-	`(?:(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (start|prompt|before-tool|after-tool|stop|needs|end|edit|notify)|(start|edit|notify))` +
+	`(?:claude|codex|cursor|opencode|copilot|gemini|antigravity) (?:start|prompt|before-tool|after-tool|stop|needs|end|edit|notify|permission)` +
 	`( \|\| true)?$`)
 
-// Ours says whether a hook command is one of murmur's, as this version or 1.0.1 wrote it. Join, uninstall and the
-// setup after an update find their own entries by it.
+// Ours says whether a hook command is one of murmur's. Join, uninstall and the setup after an update find their own
+// entries by it.
 func Ours(command string) bool { return hookCommand.MatchString(strings.TrimSpace(command)) }
-
-// Current says whether a hook command is murmur's in this version's form, which names its harness. A command of
-// 1.0.1's form runs nothing now: the daemon sets the harness up again after an update.
-func Current(command string) bool {
-	m := hookCommand.FindStringSubmatch(strings.TrimSpace(command))
-	return m != nil && m[2] != ""
-}
 
 // Gone is the murmur binary one of murmur's hooks in a hooks object runs when it isn't there any more, moved or
 // deleted with an old install, or "": each such hook fails, and nothing but doctor says so.

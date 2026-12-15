@@ -18,7 +18,7 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/harness"
 )
 
-// ---------------------------------------------------------------- Codex's MCP server, in config.toml
+// ---------------------------------------------------------------- Codex's MCP server, in config.toml (and Grok Build's)
 
 // murmur registers its MCP server in Codex's config.toml itself, as one block at the end of the file between two
 // comment lines, the second carrying a digest of what is between them. It replaces or removes that block only when
@@ -52,16 +52,19 @@ func tomlQuote(s string) string {
 	return b.String()
 }
 
-// codexServer is murmur's server, as config.toml's tables: the command, and its tools approved, so Codex runs them
-// without asking. Codex starts MCP servers with a bare environment, so a MURMUR_HOME of the person's own goes
-// with it.
-func codexServer(exe string) string {
+// tomlServer is murmur's server, as config.toml's tables: the command, and for Codex its tools approved, so it runs
+// them without asking (Grok Build's before-tool hook allows them). Codex starts MCP servers with a bare environment,
+// so a MURMUR_HOME of the person's own goes with it.
+func tomlServer(s *Spec, exe string) string {
 	var b strings.Builder
-	b.WriteString("[mcp_servers.murmur]\ncommand = " + tomlQuote(exe) + "\nargs = [\"mcp\", \"codex\"]\n")
+	b.WriteString("[mcp_servers.murmur]\ncommand = " + tomlQuote(exe) + "\nargs = [\"mcp\", " + tomlQuote(s.name) + "]\n")
 	if os.Getenv("MURMUR_HOME") != "" {
 		b.WriteString("\n[mcp_servers.murmur.env]\nMURMUR_HOME = " + tomlQuote(config.Dir()) + "\n")
 	}
 	for _, tool := range []string{"who", "send", "btw"} {
+		if s != Codex {
+			break
+		}
 		b.WriteString("\n[mcp_servers.murmur.tools." + tool + "]\napproval_mode = \"approve\"\n")
 	}
 	return b.String()
@@ -72,9 +75,9 @@ func digest(body string) string {
 	return "sha256:" + hex.EncodeToString(sum[:12])
 }
 
-// codexBlock is murmur's block, markers included.
-func codexBlock(exe string) string {
-	body := codexServer(exe)
+// tomlBlock is murmur's block, markers included.
+func tomlBlock(s *Spec, exe string) string {
+	body := tomlServer(s, exe)
 	return blockStart + "\n" + body + blockEnd + digest(body) + "\n"
 }
 
@@ -131,14 +134,14 @@ func lineAt(text string, from int, prefix string) int {
 }
 
 // byHandTOML is what to do in config.toml when murmur won't change it.
-func byHandTOML(path, exe string, add bool, why string) error {
+func byHandTOML(s *Spec, path, exe string, add bool, why string) error {
 	if add {
-		return fmt.Errorf("%s %s: give it this server by hand, or take that out and run murmur join again:\n%s", config.Tildify(path), why, codexServer(exe))
+		return fmt.Errorf("%s %s: give it this server by hand, or take that out and run murmur join again:\n%s", config.Tildify(path), why, tomlServer(s, exe))
 	}
 	return fmt.Errorf("%s %s: take murmur's MCP server out of it by hand", config.Tildify(path), why)
 }
 
-// codexMCP registers (or with add=false removes) murmur's MCP server in Codex's config.toml.
+// codexMCP registers (or with add=false removes) murmur's MCP server in the TOML file of Codex or Grok Build.
 func codexMCP(s *Spec, exe string, add bool) error {
 	path := s.tomlPath()
 	b, err := os.ReadFile(path)
@@ -146,7 +149,7 @@ func codexMCP(s *Spec, exe string, add bool) error {
 		if !add {
 			return nil
 		}
-		return harness.WriteAtomic(path, []byte(codexBlock(exe)), 0o600)
+		return harness.WriteAtomic(path, []byte(tomlBlock(s, exe)), 0o600)
 	} else if err != nil {
 		return err
 	}
@@ -154,16 +157,16 @@ func codexMCP(s *Spec, exe string, add bool) error {
 	blk := findBlock(text)
 	switch {
 	case blk.found && !blk.whole:
-		return byHandTOML(path, exe, add, "has murmur's block, changed since murmur wrote it")
+		return byHandTOML(s, path, exe, add, "has murmur's block, changed since murmur wrote it")
 	case blk.other:
-		return byHandTOML(path, exe, add, "has an MCP server called murmur that murmur didn't write")
+		return byHandTOML(s, path, exe, add, "has an MCP server called murmur that murmur didn't write")
 	case !blk.found && !add:
 		return nil
 	}
 	var out string
 	switch {
 	case blk.found && add: // in its place
-		out = text[:blk.start] + codexBlock(exe) + text[blk.end:]
+		out = text[:blk.start] + tomlBlock(s, exe) + text[blk.end:]
 	case blk.found: // with the blank line murmur put before it
 		before := text[:blk.start]
 		if strings.HasSuffix(before, "\n\n") {
@@ -177,7 +180,7 @@ func codexMCP(s *Spec, exe string, add bool) error {
 		if text != "" {
 			text += "\n"
 		}
-		out = text + codexBlock(exe)
+		out = text + tomlBlock(s, exe)
 	}
 	if out == string(b) {
 		return nil

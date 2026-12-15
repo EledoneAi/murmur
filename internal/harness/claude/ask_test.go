@@ -51,7 +51,7 @@ for a in "$@"; do
 done
 if [ -f "$d/hook" ]; then
 	hook=$(sed -n 's/.*"command":"\(.*\); exit 2".*/\1/p' "$d/settings" | sed 's/\\u003e/>/g')
-	[ -n "$hook" ] && sh -c "$hook"
+	[ -n "$hook" ] && echo '{"hook_event_name":"PreToolUse","tool_name":"Read","tool_use_id":"toolu_1"}' | sh -c "$hook"
 fi
 if [ -f "$d/hang" ]; then
 	sleep 30 &
@@ -217,7 +217,7 @@ func TestAsk(t *testing.T) {
 	argv := strings.Split(strings.TrimSuffix(got(t, dir, "argv"), "\x00"), "\x00")
 	want := []string{"-p", "--resume", sessionID, "--fork-session", "--session-id", forkID, "--no-session-persistence",
 		"--setting-sources", "", "--settings", filepath.Join(os.Getenv("MURMUR_HOME"), "btw-"+forkID+".json"),
-		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "json", "--max-turns", "4",
+		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose", "--max-turns", "4",
 		"--max-budget-usd", "7.00"}
 	if !slices.Equal(argv, want) || got(t, dir, "ran") != "claude\n" {
 		t.Fatalf("%s ran with argv\n%q\nwant\n%q", got(t, dir, "ran"), argv, want)
@@ -697,18 +697,24 @@ func TestAskHooksOff(t *testing.T) {
 	}
 }
 
-// A copy that took more turns than its hook turned tool calls back used a tool the hook never saw: what the tool read
-// may be in its answer, which is dropped. A copy whose hook turned its call back answers, and what the hook counted
-// goes with the copy.
+// A copy that made a tool call neither its hook nor Claude Code turned back used a tool for real: what the tool read
+// may be in its answer, which is dropped. A copy whose hook, or Claude Code, turned its call back answers, whatever
+// its turns, and what the hook wrote goes with the copy.
 func TestAskToolRan(t *testing.T) {
 	dir := fakeClaude(t)
-	leave(t, dir, "stdout", strings.Replace(answered, `"num_turns":1`, `"num_turns":2`, 1))
+	called := `{"type":"assistant","message":{"content":[{"type":"text","text":"Let me look."},{"type":"tool_use","id":"toolu_1","name":"Read"}]}}` + "\n"
+	leave(t, dir, "stdout", called+strings.Replace(answered, `"num_turns":1`, `"num_turns":3`, 1))
 	ask := func() (harness.Answer, error) {
 		return Claude{}.Ask(context.Background(), harness.Session{ID: sessionID}, harness.Question{From: "alice", Text: "?", Fork: forkID})
 	}
 	if a, err := ask(); !errors.Is(err, errToolRan) || a.Text != "" || a.Tokens != 3+1200+150000 {
 		t.Fatalf("answer %+v, error %v", a, err)
 	}
+	leave(t, dir, "stdout", called+strings.Replace(answered, `"num_turns":1`, `"permission_denials":[{"tool_name":"Read","tool_use_id":"toolu_1"}],"num_turns":2`, 1))
+	if a, err := ask(); err != nil || a.Text != "Waiting on the flaky billing test." {
+		t.Fatalf("with the call in permission_denials: %+v, %v", a, err)
+	}
+	leave(t, dir, "stdout", called+strings.Replace(answered, `"num_turns":1`, `"num_turns":3`, 1))
 	leave(t, dir, "hook", "")
 	if a, err := ask(); err != nil || a.Text != "Waiting on the flaky billing test." {
 		t.Fatalf("with the hook run: %+v, %v", a, err)

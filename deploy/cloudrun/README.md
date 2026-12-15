@@ -9,7 +9,7 @@ the store. Replace `PROJECT`, `REGION` and the example values with yours.
   the request timeout, 60 minutes at most. Laptops reconnect on their own; `--timeout=3600` makes that happen
   as rarely as Cloud Run allows.
 - **Keep an instance running.** With `--min-instances=1` the hub is always there when a laptop connects, and its
-  background jobs (expiring messages, the release check, chat pings and the weekly report) keep running when
+  background jobs (expiring messages and the release check) keep running when
   nobody is connected.
   `--no-cpu-throttling` gives it CPU between requests for those jobs.
 - **Concurrency is connections.** Each connected laptop holds one request open, so `--concurrency` is how many

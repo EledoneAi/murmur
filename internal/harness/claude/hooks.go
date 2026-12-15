@@ -55,6 +55,8 @@ func (Claude) Parse(event string, stdin []byte) (harness.Event, error) {
 		}
 	case "notify":
 		ev.Kind, ev.Needs = harness.Needs, needsOf[in.Type]
+	case "permission": // a permission prompt shows
+		ev.Kind, ev.Needs = harness.Needs, "permission"
 	}
 	return ev, nil
 }

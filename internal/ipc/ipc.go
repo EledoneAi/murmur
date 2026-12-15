@@ -104,8 +104,9 @@ type Request struct {
 	Session string         `json:"session,omitempty"` // and its session id, when the harness gives the MCP server one
 	To      string         `json:"to,omitempty"`
 	Text    string         `json:"text,omitempty"`
-	Topic   string         `json:"topic,omitempty"` // on send: what the exchange is about
-	Last    bool           `json:"last,omitempty"`  // on send: the exchange ends with it for the sender
+	Topic   string         `json:"topic,omitempty"`  // on send: what the exchange is about
+	Last    bool           `json:"last,omitempty"`   // on send: the exchange ends with it for the sender
+	Person  bool           `json:"person,omitempty"` // on send from an agent: it means the teammate, not their agents
 	ID      string         `json:"id,omitempty"`
 	IDs     []string       `json:"ids,omitempty"`
 	Version string         `json:"version,omitempty"` // on stop: the version of the daemon meant, which refuses if it isn't
@@ -302,13 +303,13 @@ func Who() (string, bool, error) {
 	return r.Text, st.State == "online", nil
 }
 
-// Send messages someone as the person at this laptop.
-func Send(to, text string) (string, error) {
+// Send messages someone as the person at this laptop, or as the agent as names (Harness, PID, Session).
+func Send(as Request, to, text string) (string, error) {
 	if _, err := Settled(); err != nil {
 		return "", err
 	}
 	var r Reply
-	if err := Call(Request{Op: "send", To: to, Text: text}, &r, 10*time.Second); err != nil {
+	if err := Call(Request{Op: "send", To: to, Text: text, Harness: as.Harness, PID: as.PID, Session: as.Session}, &r, 10*time.Second); err != nil {
 		return "", err
 	}
 	if !r.OK {
@@ -317,22 +318,23 @@ func Send(to, text string) (string, error) {
 	return r.Note, nil
 }
 
-// Btw asks an agent something by the way, as the person at this laptop, and waits about two minutes at most for the
-// answer. It returns the answer, or where the question stands when none came in time, or why there is none.
-func Btw(to, question string) (answer, note string, err error) {
+// Btw asks an agent something by the way, as the person at this laptop or as the agent as names, and waits about two
+// minutes at most for the answer. It returns the answer, or where the question stands when none came in time, or why
+// there is none.
+func Btw(as Request, to, question string) (answer, note string, err error) {
 	if _, err := Settled(); err != nil { // a daemon that just started learns whether its hub carries questions
 		return "", "", err
 	}
 	id := protocol.RandomHex(8)
 	var r Reply
-	if err := Call(Request{Op: "btw", ID: id, To: to, Text: question}, &r, 10*time.Second); err != nil {
+	if err := Call(Request{Op: "btw", ID: id, To: to, Text: question, Harness: as.Harness, PID: as.PID, Session: as.Session}, &r, 10*time.Second); err != nil {
 		return "", "", err
 	}
 	if !r.OK {
 		return "", "", errors.New(r.Err)
 	}
 	r = Reply{}
-	if err := Call(Request{Op: "btw-wait", ID: id}, &r, 3*time.Minute); err != nil {
+	if err := Call(Request{Op: "btw-wait", ID: id, Harness: as.Harness, PID: as.PID, Session: as.Session}, &r, 3*time.Minute); err != nil {
 		return "", "", err
 	}
 	if !r.OK {

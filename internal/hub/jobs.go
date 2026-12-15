@@ -21,14 +21,10 @@ func (h *Hub) jobLoop(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			ctx, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			h.flushStats(ctx) // what this instance counted since the last tick
-			done()
 			return
 		case <-tick.C:
 		}
 		now := time.Now()
-		h.flushStats(ctx) // every instance counts for the weekly report
 		mine, err := h.store.Lease(ctx, "jobs", h.id, 3*jobEvery)
 		if err != nil {
 			h.log.Error("database", "op", "take the job lease", "error", err.Error())
@@ -37,8 +33,6 @@ func (h *Hub) jobLoop(ctx context.Context) {
 		if mine {
 			h.expire(ctx, now)
 			h.checkRelease(ctx)
-			h.followTeam(ctx, now)
-			h.weeklyReport(ctx, now)
 		}
 	}
 }
@@ -76,8 +70,7 @@ const latestKey = "release/latest"
 var releasesURL = "https://api.github.com/repos/" + release.Repo + "/releases/latest"
 
 // checkRelease asks GitHub once a day for the project's newest release, when the team's admins want to know. It is
-// a plain read of public data that sends nothing about the team. (The hub also calls out to the team's own chat and
-// GitHub, when its admins set them up.)
+// a plain read of public data that sends nothing about the team.
 func (h *Hub) checkRelease(ctx context.Context) {
 	if !h.Settings().ReleaseCheck {
 		return

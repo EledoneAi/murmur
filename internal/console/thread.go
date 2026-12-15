@@ -24,6 +24,7 @@ type thread struct {
 	name    string          // what the header calls it
 	group   string          // the constellation's key, for [ and ]
 	members map[string]bool // the addresses whose messages belong here
+	agent   string          // the agent whose own thread this is: every message to or from it belongs here
 	to      string          // the composer's recipient
 	writing bool            // the composer has the keys; else the thread does
 	aside   bool            // the composer asks its recipient by the way: the agent won't see it
@@ -65,19 +66,11 @@ func (m *model) openThread(b *board, writing bool) tea.Cmd {
 		}
 		return nil
 	}
+	// an agent's row opens that agent's own conversation, whatever constellation it is in: everything it said and was
+	// told, and a composer that writes to it alone. The constellation's conversation opens from its header.
 	switch r := m.selectedAgent(b); {
-	case r != nil && b.groupOf(r) != nil:
-		gr := b.groupOf(r)
-		t.name, t.group = gr.name, gr.key
-		for _, x := range gr.members {
-			t.members[x.addr] = true
-		}
-		t.to = r.addr
-		if n, ok := m.selectedNeed(b); ok && n.kind == needQuestion {
-			t.to = n.who
-		}
 	case r != nil:
-		t.name, t.to = r.a.Name, r.addr
+		t.name, t.to, t.agent = r.addr, r.addr, r.addr
 		t.members[r.addr] = true
 	default:
 		n, ok := m.selectedNeed(b)
@@ -115,7 +108,13 @@ func (m *model) threadMsgs() (msgs []protocol.Msg, held map[string]bool) {
 		return t.members[addr] || addr == me || protocol.PersonOf(addr) == me && !strings.Contains(addr, "/")
 	}
 	belongs := func(x protocol.Msg) bool {
-		return (t.members[x.From] || t.members[x.To]) && in(x.From) && in(x.To) && x.From != protocol.System && !delivered[x.ID]
+		if x.From == protocol.System || delivered[x.ID] {
+			return false
+		}
+		if t.agent != "" {
+			return x.From == t.agent || x.To == t.agent
+		}
+		return (t.members[x.From] || t.members[x.To]) && in(x.From) && in(x.To)
 	}
 	held = map[string]bool{}
 	for _, x := range append(slices.Clone(m.snap.Msgs), m.snap.Outbox...) {

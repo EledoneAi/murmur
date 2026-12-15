@@ -53,9 +53,8 @@ The image name `ghcr.io/eledoneai/murmur-hub`:
 
 - `deploy/compose/docker-compose.yml` and `deploy/compose/compose.ha.yml` (`MURMUR_IMAGE` overrides it)
 - `deploy/helm/murmur-hub/values.yaml` (`image.repository`)
-- `deploy/fly/fly.toml`
 - `deploy/cloudrun/README.md`, `deploy/compose/README.md`, `deploy/helm/murmur-hub/README.md`
-- `README.md` and `docs/self-hosting.md` (the `docker run` line, Azure and ECS)
+- `README.md` and `docs/self-hosting.md` (the `docker run` line)
 - `docs/development.md` (what a release pushes)
 
 The repository's address, `https://github.com/EledoneAi/murmur`:

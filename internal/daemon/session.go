@@ -23,26 +23,30 @@ type session struct {
 	k       string // its key, when it isn't harness.Key(harness, id): the same conversation open in a second process
 	harness string
 	id      string
+	was     []string // the ids its process had before, as /clear or /resume moved it to another conversation
 	pid     int
 	name    string
-	cwd     string // the folder it started in, as its harness lists it: a copy answering by the way runs there
-	at      string // the folder it works in now, once it moved out of cwd (followLocked)
-	wd      string // the folder its harness last said it works in, so only a change moves it
-	app     string
-	version string // the harness's version
-	status  string
-	since   int64
-	sock    string
-	woke    time.Time     // when murmur last started a turn in it, until one of its hooks is heard
-	rested  bool          // its last turn ended as its model chose: only then is it woken
-	wait    chan struct{} // closed to let its agent's wait calls go, which starts a turn in it; nil when none is held
-	waiters int           // the wait calls held
-	asked   bool          // murmur asked its agent to wait at the end of its last turn: it doesn't ask twice running
-	asks    int           // how many times running it asked and no wait came, maxAsks at most
-	started string        // the process start time the harness records, to tell a reused pid apart
-	proc    string        // its process's start time as harness.StartTime read it when the daemon took the session in
-	hooked  bool          // learned from its hooks, for a harness that keeps no registry of its sessions
-	heard   time.Time     // its last hook
+	aka     []string // the names it had before, newest last: messages to them still reach it
+	// dismissed: its person said it doesn't wait for them, as murmur thought: it shows idle until its status changes
+	dismissed bool
+	cwd       string // the folder it started in, as its harness lists it: a copy answering by the way runs there
+	at        string // the folder it works in now, once it moved out of cwd (followLocked)
+	wd        string // the folder its harness last said it works in, so only a change moves it
+	app       string
+	version   string // the harness's version
+	status    string
+	since     int64
+	sock      string
+	woke      time.Time     // when murmur last started a turn in it, until one of its hooks is heard
+	rested    bool          // its last turn ended as its model chose: only then is it woken
+	wait      chan struct{} // closed to let its agent's wait calls go, which starts a turn in it; nil when none is held
+	waiters   int           // the wait calls held
+	asked     bool          // murmur asked its agent to wait in this turn: it asks once a turn
+	asks      int           // how many turns running it asked and no wait came, maxAsks at most
+	started   string        // the process start time the harness records, to tell a reused pid apart
+	proc      string        // its process's start time as harness.StartTime read it when the daemon took the session in
+	hooked    bool          // learned from its hooks, for a harness that keeps no registry of its sessions
+	heard     time.Time     // its last hook
 
 	act        harness.Activity
 	transcript string                       // its path, once found
@@ -93,8 +97,20 @@ func (s *session) listed() harness.Session {
 }
 
 func (s *session) agent(withFiles bool) protocol.Agent {
-	a := protocol.Agent{Name: s.name, Repo: s.repo, Branch: s.branch, Title: s.title(),
-		App: s.app, Status: s.status, Needs: s.needs, Since: s.since, Doing: s.act.Doing,
+	status, needs := s.status, s.needs
+	// a listed session waits for its person while a tool call of its turn waits for its result: a notification that
+	// came while it was idle, or before the result its person let through, says nothing now
+	if !s.hooked && status != protocol.StatusWaiting && (status != protocol.StatusBusy || s.act.Turn != harness.TurnUnknown && s.act.Turn != harness.TurnTool) {
+		needs = ""
+	}
+	if s.dismissed { // its person said nothing waits for them there
+		needs = ""
+		if status == protocol.StatusWaiting {
+			status = protocol.StatusIdle
+		}
+	}
+	a := protocol.Agent{Name: s.name, Aka: slices.Clone(s.aka), Repo: s.repo, Branch: s.branch, Title: s.title(),
+		App: s.app, Status: status, Needs: needs, Since: s.since, Doing: s.act.Doing,
 		Kinds: s.act.Kinds, Loop: s.act.Loop, Context: s.act.Context,
 		Added: s.st.Added, Deleted: s.st.Deleted, Changed: s.st.Changed,
 		Base: s.st.Base, Detached: s.st.Detached, Op: s.st.Op, Dir: s.st.Dir, Also: slices.Clone(s.also)}

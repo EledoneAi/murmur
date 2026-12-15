@@ -13,6 +13,7 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/config"
 	"github.com/EledoneAi/murmur/v2/internal/console"
 	"github.com/EledoneAi/murmur/v2/internal/daemon"
+	"github.com/EledoneAi/murmur/v2/internal/harness"
 	"github.com/EledoneAi/murmur/v2/internal/ipc"
 	"github.com/EledoneAi/murmur/v2/internal/mcp"
 	"github.com/EledoneAi/murmur/v2/internal/release"
@@ -174,7 +175,7 @@ func main() {
 			break
 		}
 		var note string
-		note, err = ipc.Send(args[1], strings.Join(args[2:], " "))
+		note, err = ipc.Send(agentCaller(), args[1], strings.Join(args[2:], " "))
 		if err == nil {
 			fmt.Println("Sent to " + args[1] + ". " + note)
 		}
@@ -183,7 +184,7 @@ func main() {
 		if to, question, err = btwArgs(args); err != nil {
 			break
 		}
-		if answer, note, err = ipc.Btw(to, question); err == nil {
+		if answer, note, err = ipc.Btw(agentCaller(), to, question); err == nil {
 			fmt.Println(btwSays(to, answer, note))
 		}
 	case "btw-answers":
@@ -351,14 +352,8 @@ func inCopy() bool { return os.Getenv("MURMUR_BTW") != "" }
 
 // hook answers a coding tool's hook, except a copy's.
 func hook(args []string) {
-	switch {
-	case inCopy():
-	case len(args) > 2:
+	if len(args) > 2 && !inCopy() {
 		hookFor(args[1], args[2])
-	default:
-		// an older version's hook, which names no harness: it answers nothing, but this version's daemon, once it
-		// runs, sets the laptop's hooks up again
-		_ = ipc.EnsureDaemon()
 	}
 }
 
@@ -402,4 +397,15 @@ func setBtwAnswers(args []string) error {
 	}
 	fmt.Println(btwAnswersSaid[setting])
 	return nil
+}
+
+// agentCaller names the agent's session that runs murmur from its shell, by the variable its coding tool sets there: it
+// sends and asks as that agent, never as its person, who would get the answers.
+func agentCaller() ipc.Request {
+	for _, h := range setup.Harnesses {
+		if v := h.SessionVar(); v != "" && os.Getenv(v) != "" {
+			return ipc.Request{Harness: h.Name(), PID: harness.Process(os.Getppid()), Session: os.Getenv(v)}
+		}
+	}
+	return ipc.Request{}
 }

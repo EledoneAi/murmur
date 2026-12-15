@@ -41,8 +41,8 @@ const (
 	maxLine    = 2               // questions waiting behind a session's copy; one more is refused
 	btwPerHour = 20              // teammates' questions this laptop answers in an hour: the copies are its person's cost
 	coldAfter  = time.Hour       // an agent idle this long has its person's go before a teammate's copy reads it all
-	asideTTL   = 24 * time.Hour  // how long a question is asked again, and kept after it last changed
-	askAgain   = 2 * time.Minute // how often a question without its answer goes to the hub again
+	asideTTL   = 24 * time.Hour  // how long a question waits for its answer, and is kept after it last changed
+	btwEvery   = 2 * time.Minute // how often btwTick runs
 	btwWait    = 2 * time.Minute // how long btw-wait waits for an answer
 	lateTries  = 30              // how often a late answer that didn't reach its agent goes again: an hour of btwTicks
 	// how long a daemon that stops waits for its copies to be gone: under the two seconds a newer murmur waits for its
@@ -60,17 +60,15 @@ type aside struct {
 	Told    string `json:"told,omitempty"`    // the error its asker heard, when it isn't Err: a sign-in failure's
 	Counted bool   `json:"counted,omitempty"` // a teammate's question, counted in the hour's btwPerHour
 	Last    int64  `json:"last,omitempty"`    // unix ms of its last change: it is kept a day after that
-	Went    bool   `json:"went,omitempty"`    // Mine: it went to a hub, and goes again saying so (protocol.Btw.Again)
 	// By is the session key of the agent of this laptop's that asked, when one did (From names it). Its final answer
 	// reaches it once: through its btw-wait, or later as a message. Handed says it did, or never will: the agent closed.
 	By     string `json:"by,omitempty"`
 	Handed bool   `json:"handed,omitempty"`
 
-	unsent bool      // its latest answer didn't reach the hub: it goes when the hub welcomes this laptop again
-	sent   time.Time // when this laptop's question last went to the hub
-	expect bool      // an agent's question whose btw-wait is on its way: the answer waits for it
-	retry  bool      // Handed, but the message didn't reach the agent: it goes again on the next btwTick
-	tries  int       // how often that message didn't reach the agent
+	unsent bool // its latest answer didn't reach the hub: it goes when the hub welcomes this laptop again
+	expect bool // an agent's question whose btw-wait is on its way: the answer waits for it
+	retry  bool // Handed, but the message didn't reach the agent: it goes again on the next btwTick
+	tries  int  // how often that message didn't reach the agent
 }
 
 // key names an aside: the id chosen here for a question asked here; the id and a digest of who asks whom what for the
@@ -176,11 +174,11 @@ func (d *Daemon) askBtw(req ipc.Request) ipc.Reply {
 		return ipc.Reply{Err: noHubBtw}
 	}
 	a.State = ipc.AsideAsking
-	if !d.sendAskLocked(a) {
-		a.Note = offline
+	if !d.sendAskLocked(a) { // the hub gets a question once: one that can't go now is never asked
+		return ipc.Reply{Err: "Murmur can't reach the hub now; ask again once it is online"}
 	}
 	d.keepAsideLocked(a)
-	return ipc.Reply{OK: true, Note: a.Note}
+	return ipc.Reply{OK: true}
 }
 
 // addressLocked reads whom this person asks: bob/main-1, or main-1 for one of their own agents.
@@ -210,52 +208,30 @@ const soloBtw = "on your own (murmur solo), only this laptop's agents can be ask
 // noHubBtw is why this person can't ask through a hub that doesn't carry questions by the way.
 const noHubBtw = "the hub doesn't carry questions by the way: the team's admins turned them off, or it runs an older murmur"
 
-// offline is the note of this person's question asked while the hub was out of reach.
-const offline = "waits for murmur to reconnect"
-
-// sendAskLocked sends this laptop's question to the hub, and says whether it went. From names the agent that asks, if
-// one does, for the hub to check it runs here; the hub writes the person. A question that went before says so.
+// sendAskLocked sends this laptop's question to the hub, once, and says whether it went. From names the agent that asks,
+// if one does, for the hub to check it runs here; the hub writes the person.
 func (d *Daemon) sendAskLocked(a *aside) bool {
 	if d.out == nil {
 		return false
 	}
-	b := protocol.Btw{ID: a.ID, From: a.From, To: a.To, Question: a.Question, At: a.At, Again: a.Went}
+	b := protocol.Btw{ID: a.ID, From: a.From, To: a.To, Question: a.Question, At: a.At}
 	select {
 	case d.out <- protocol.Frame{T: protocol.FrameBtw, Btw: &b}:
-		a.sent, a.Went = time.Now(), true
 		return true
 	default:
 		return false
 	}
 }
 
-// askAgainLocked sends this laptop's question without an answer to the hub again: the hub keeps nothing for a laptop
-// that was offline, and the laptop holding the agent may have restarted before its answer left. That laptop answers a
-// question it has seen from its history. An agent's question whose agent has closed fails instead: nobody would hear
-// its answer.
-func (d *Daemon) askAgainLocked(a *aside) {
-	if a.By != "" && d.sessions[a.By] == nil {
-		_, agent := protocol.Split(a.From)
-		a.State, a.Err, a.Note, a.Handed = ipc.AsideFailed, agent+" closed before the answer came", "", true
-		d.keepAsideLocked(a)
-		return
-	}
-	went := a.Went
-	if d.sendAskLocked(a) && (a.Note == offline || !went) {
-		if a.Note == offline {
-			a.Note = ""
-		}
-		d.keepAsideLocked(a)
-	}
-}
-
-// onBtwAnswer takes an answer to this laptop's question from the hub: a note while it waits, then the final one.
+// onBtwAnswer takes an answer to this laptop's question from the hub: a note while it waits, then the final one. The
+// hub passes every answer to every laptop of this person, so a question is recognised by its id, its asker and the
+// agent asked; any other answer is ignored.
 func (d *Daemon) onBtwAnswer(b protocol.Btw) {
 	b.Clean()
 	b.Answer = cutRunes(b.Answer, protocol.MaxBtwAnswer)
 	d.mu.Lock()
 	a := d.asides[b.ID]
-	if a == nil || !a.Mine || a.Local || a.State != ipc.AsideAsking || !sameAgent(a.To, b.To) {
+	if a == nil || !a.Mine || a.Local || a.State != ipc.AsideAsking || a.From != b.From || !sameAgent(a.To, b.To) {
 		d.mu.Unlock()
 		return
 	}
@@ -285,19 +261,15 @@ func sameAgent(a, b string) bool {
 }
 
 // btwWelcomed runs on each welcome. On the first that says the hub carries questions by the way on a connection,
-// this laptop's questions without a final answer go again under their ids (the hub keeps nothing for a laptop that
-// was offline), and answers to teammates that didn't reach the hub go now. A hub that no longer carries them fails
-// the questions waiting.
+// answers to teammates that didn't reach the hub go now. The questions this laptop asked stay open: their answers come
+// to the new connection. A hub that no longer carries questions by the way fails the questions waiting.
 func (d *Daemon) btwWelcomed(can bool) {
 	d.mu.Lock()
 	failed := d.expireLocked()
 	if can && d.btwOut != d.out {
 		d.btwOut = d.out
 		for _, a := range d.asides {
-			switch {
-			case a.Mine && !a.Local && a.State == ipc.AsideAsking:
-				d.askAgainLocked(a)
-			case !a.Mine && a.unsent:
+			if !a.Mine && a.unsent {
 				d.tellAskerLocked(a)
 			}
 		}
@@ -316,11 +288,10 @@ func (d *Daemon) btwWelcomed(can bool) {
 	d.showAll(n)
 }
 
-// btwTick runs every askAgain: it fails this laptop's questions that waited a day for an answer, and asks the hub
-// again those whose answer hasn't come minAge after they last went, as the outbox sends messages again. An agent's
-// final answer that hasn't reached it goes to it now: one that came before its btw-wait, which didn't come within
-// minAge, or after a restart, or after a delivery that failed. A question that went on the last tick is a moment short
-// of minAge on this one, and goes again all the same.
+// btwTick runs every btwEvery: it fails this laptop's questions that waited a day for an answer, and those of an agent
+// that closed, whose answer nobody would hear. An agent's final answer that hasn't reached it goes to it now: one that
+// came before its btw-wait, which didn't come within minAge, or after a restart, or after a delivery that failed. A
+// btw-wait that was due on the last tick is a moment short of minAge on this one, and is given up all the same.
 func (d *Daemon) btwTick(minAge time.Duration) {
 	minAge -= minAge / 4
 	d.mu.Lock()
@@ -335,8 +306,10 @@ func (d *Daemon) btwTick(minAge time.Duration) {
 		switch {
 		case a.By != "" && (!a.Handed || a.retry) && a.final():
 			settled = append(settled, a)
-		case d.hubBtw && !a.Local && a.State == ipc.AsideAsking && time.Since(a.sent) >= minAge:
-			d.askAgainLocked(a)
+		case a.By != "" && !a.Local && a.State == ipc.AsideAsking && d.sessions[a.By] == nil:
+			_, agent := protocol.Split(a.From)
+			a.State, a.Err, a.Note, a.Handed = ipc.AsideFailed, agent+" closed before the answer came", "", true
+			d.keepAsideLocked(a)
 		}
 	}
 	n := d.noticesLocked(settled...)
@@ -344,7 +317,7 @@ func (d *Daemon) btwTick(minAge time.Duration) {
 	d.showAll(n)
 }
 
-// askingLocked says whether a question asked from this laptop waits for its answer, within the day it is asked again:
+// askingLocked says whether a question asked from this laptop waits for its answer, within the day it may come:
 // the daemon stays for it, as it alone hears the answer and tells whoever asked.
 func (d *Daemon) askingLocked() bool {
 	for _, a := range d.asides {
@@ -575,9 +548,7 @@ func (d *Daemon) showAll(notices []notice) {
 // ---------------------------------------------------------------- answering
 
 // onBtw takes a question by the way from the hub, for one of this laptop's agents. One seen before is answered from
-// the history, so a copy never runs twice for it: the asking laptop asks again after each reconnect until it has the
-// answer. A hub that lost track of a question asks it again of every laptop of this person (protocol.Btw.Again): one
-// that hasn't seen it and doesn't run the agent says nothing.
+// the history, so a copy never runs twice for it.
 func (d *Daemon) onBtw(b protocol.Btw) {
 	b.Clean()
 	b.Question = cutRunes(b.Question, protocol.MaxBtwQuestion)
@@ -585,16 +556,10 @@ func (d *Daemon) onBtw(b protocol.Btw) {
 	if b.ID == "" || b.Question == "" {
 		return
 	}
-	again := b.Again
-	b.Again = false
 	d.mu.Lock()
 	if a := d.asides[btwKey(b)]; a != nil {
 		d.tellAskerLocked(a)
 		d.mu.Unlock()
-		return
-	}
-	if _, agent := protocol.Split(b.To); again && d.byNameLocked(agent) == nil {
-		d.mu.Unlock() // the hub lost track of it and asks every laptop of this person: another one has it
 		return
 	}
 	a := &aside{Aside: ipc.Aside{Btw: b, State: ipc.AsideRunning}}

@@ -8,7 +8,7 @@
 #   murmur-hub_<version>_<os>_<arch>   the hub, for linux (servers) and darwin (trying it locally)
 #   checksums.txt, checksums.txt.sig       SHA-256 of every file above, signed with the project's release key
 #   ghcr.io/eledoneai/murmur-hub       the hub image, carrying the laptop binaries and the signed checksums
-#                                      (tagged <version>-litestream: the same with Litestream, see deploy/litestream)
+#                                      (tagged <version>-litestream: the same with Litestream, see docs/self-hosting.md)
 #   a Homebrew cask in eledoneai/homebrew-tap
 version: 2
 project_name: murmur
@@ -97,7 +97,7 @@ dockers_v2:
       org.opencontainers.image.created: "{{ .Date }}"
 
   # The same hub with Litestream, for one instance keeping sqlite on a platform without a lasting disk (see
-  # deploy/litestream): ghcr.io/eledoneai/murmur-hub:<version>-litestream, and :litestream for the latest release.
+  # docs/self-hosting.md): ghcr.io/eledoneai/murmur-hub:<version>-litestream, and :litestream for the latest release.
   - id: murmur-hub-litestream
     ids: [murmur-hub]
     dockerfile: deploy/docker/Dockerfile.litestream
@@ -113,7 +113,7 @@ dockers_v2:
       - dist/client/murmur-linux-arm64
       - dist/checksums.txt
       - dist/checksums.txt.sig
-      - deploy/litestream/litestream.yml
+      - deploy/docker/litestream.yml
     labels:
       org.opencontainers.image.title: murmur-hub
       org.opencontainers.image.description: The hub that links a team's murmur laptops, with Litestream
@@ -170,4 +170,4 @@ release:
 
     `ghcr.io/eledoneai/murmur-hub:{{ .Version }}` carries the laptop binaries of this release. Deploy it and
     every laptop connected to the hub follows. See docs/self-hosting.md.
-    `ghcr.io/eledoneai/murmur-hub:{{ .Version }}-litestream` is the same with Litestream: see deploy/litestream.
+    `ghcr.io/eledoneai/murmur-hub:{{ .Version }}-litestream` is the same with Litestream: see docs/self-hosting.md.

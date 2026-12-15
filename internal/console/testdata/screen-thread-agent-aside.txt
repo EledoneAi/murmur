@@ -1,5 +1,10 @@
  ╭─┬─╮                                                                                                        
- ● ● ●  murmur   Team › Billing                                          seen only by the people on each end  
+ ● ● ●  murmur   Team › alice/api-9b                                     seen only by the people on each end  
+                                                                                                              
+                                                                                                              
+                                                                                                              
+                                                                                                              
+                                                                                                              
                                                                                                               
                                                                                                               
                                                                                                               
@@ -11,11 +16,6 @@
                                                                                                               
  14:24  A api-9b ─▸ A api-1a                                                                               ✓  
           I'm moving the OCR call behind the certifier flag. Rebase after my next push.                       
-                                                                                                              
- 14:26  A alice ↝ B main-1  by the way                                                    41k tokens read  ✓  
-          What's left in the billing config review?                                                           
-        ↳ Two things: the shadow flag still defaults to on, and nothing reads the retry limit. I'm            
-          checking certifier.go next.                                                                         
                                                                                                               
  14:29  C billing-2 ─▸ A api-9b                                                                            ✓  
           I split shadow and live in certifier.go. Who calls Rerun()?                                         

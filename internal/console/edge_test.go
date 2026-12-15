@@ -429,7 +429,7 @@ func TestPullRequestLinksAreWebPages(t *testing.T) {
 
 // The plain mode's commands take extra spaces, and refuse a missing argument, a number that names no need of the
 // kind (0, negative, too big, not ASCII digits) and an empty answer, without asking the daemon. done marks a question
-// or a failed message, never an approval or a held message.
+// or a failed message, or says an agent murmur thinks waits for you doesn't; never a held message.
 func TestPlainCommands(t *testing.T) {
 	// 1 an approval, 2 carol's question by the way, 3 dave's question, 4 the failed message, 5 the held one
 	s := failedTo("online")
@@ -437,7 +437,7 @@ func TestPlainCommands(t *testing.T) {
 	fake := func(r ipc.Request) (ipc.Reply, error) { asked = append(asked, r); return ipc.Reply{OK: true}, nil }
 	for line, want := range map[string]string{
 		"y   5": "approve h1", "x 5": "decline h1", "reply  3   ok, merge it": "send dave ok, merge it", "done 3": "done m6",
-		"done 4": "done f1", "send  bob   hi": "send bob hi", "mute bob/main-1 1h": "mute bob/main-1 1h",
+		"done 4": "done f1", "done 1": "dismiss alice/api-1a", "send  bob   hi": "send bob hi", "mute bob/main-1 1h": "mute bob/main-1 1h",
 	} {
 		asked = nil
 		if reply, _ := command(s, line, demoNow, fake); len(asked) != 1 || strings.HasPrefix(reply, "Say") {
@@ -449,7 +449,7 @@ func TestPlainCommands(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"y", "x", "y 0", "y -5", "y 6", "y 99999999999999999999", "y ５", "y ٥", "y 5.0", "y 0x5", "y 1",
-		"x 4", "done", "done 1", "done 5", "done 9", "reply", "reply 3", "reply 3    ", "reply two ok", "send", "send bob",
+		"x 4", "done", "done 5", "done 9", "reply", "reply 3", "reply 3    ", "reply two ok", "send", "send bob",
 		"send bob  \t ", "mute"} {
 		asked = nil
 		if reply, _ := command(s, line, demoNow, fake); len(asked) != 0 || reply == "" {

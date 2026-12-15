@@ -101,16 +101,15 @@ export function adminSettings() {
   return { settings: { token_days: 90, sends_per_minute: 20, loop_max: 12, loop_minutes: 10, max_agents: 64, max_laptops: 10,
     downloads_per_hour: 120, ignored_paths: 'traces/**\n*.lock', update_policy: 'auto', min_version: '1.0.0', release_check: true,
     agreements: 'Before you change a file another agent changes, message that agent and agree on who does what.\nAsk a person only for decisions, with options.',
-    announce_hours: 24, chat_webhook: 'https://chat.googleapis.com/v1/spaces/AAAA/messages', chat_kind: 'google-chat',
-    wait_ping_minutes: 15, work_start: 9, work_end: 19, time_zone: 'Europe/Paris', weekdays: true, weekly_report: true, check_hours: 24,
+    announce_hours: 24, check_hours: 24,
     btw: true, btw_per_hour: 30 },
-    github_secret_set: true, github_token_set: false, updated: iso(60 * 5), updated_by: 'alice' }
+    updated: iso(60 * 5), updated_by: 'alice' }
 }
 
 export function adminEvents() {
   const e = (m, kind, actor, subject = '', detail = '') => ({ at: iso(m), kind, actor, subject, detail })
   return { events: [e(3, 'laptop signed in', 'carol', 'carol-mbp'), e(42, 'announcement', 'bob', 'acme/api', 'to 6 agents'),
-    e(60 * 5, 'settings changed', 'alice', '', 'agreements, wait_ping_minutes'), e(60 * 26, 'signed in', 'erin'),
+    e(60 * 5, 'settings changed', 'alice', '', 'agreements, announce_hours'), e(60 * 26, 'signed in', 'erin'),
     e(60 * 24 * 12, 'person removed', 'alice', 'frank'), e(60 * 24 * 12, 'laptop revoked', 'alice', 'd7', 'frank-mbp')],
     skip: 0, newer: null, older: null }
 }

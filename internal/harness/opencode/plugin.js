@@ -155,9 +155,14 @@ export const Murmur = async ({ client, directory }) => {
             description:
               "true when this message ends your part of the exchange and you expect no answer: an answer that settles the question, an agreement, a hand-off. Murmur stops showing you together; a reply brings you back",
           },
+          to_person: {
+            type: "boolean",
+            description:
+              "true to write to a teammate who has agents on murmur, for what only they can decide; without it, murmur points you to their agents, which answer for their work",
+          },
         },
         execute: async (args, ctx) =>
-          tool("send", ctx.sessionID, { to: args.to, text: args.text, topic: args.topic, last: args.last }),
+          tool("send", ctx.sessionID, { to: args.to, text: args.text, topic: args.topic, last: args.last, to_person: args.to_person }),
       },
       murmur_btw: {
         description:

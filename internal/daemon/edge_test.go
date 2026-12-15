@@ -306,7 +306,11 @@ func TestHeldNoteStaysWithItsSession(t *testing.T) {
 	defer d.hist.Close()
 	cwd := t.TempDir()
 	hook := func(kind, id string) string {
-		text, token := d.onHook(harness.Event{Kind: kind, Harness: "codex", SessionID: id, PID: os.Getpid(), Cwd: cwd, Carries: true})
+		pid := os.Getpid()
+		if id == "t2" {
+			pid = os.Getppid() // another process: the same one would be /clear, whose agent keeps its notes
+		}
+		text, token := d.onHook(harness.Event{Kind: kind, Harness: "codex", SessionID: id, PID: pid, Cwd: cwd, Carries: true})
 		if token != "" {
 			d.settle(token, true)
 		}

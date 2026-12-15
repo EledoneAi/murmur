@@ -120,6 +120,11 @@ type Daemon struct {
 	reapplied bool
 	lock      *os.File // held while the daemon runs: closing it, as the garbage collector would, lets another start
 
+	// the sockets that stand for the senders of messages handed to a harness.Replier's sessions (peers.go)
+	peers     map[string]net.Listener
+	peerOrder []string
+	ended     []*session // hooked sessions that ended in the last minute, whose name a session /clear starts keeps
+
 	kick chan struct{}
 	w    *fsnotify.Watcher
 	ln   net.Listener
@@ -329,16 +334,22 @@ func (d *Daemon) listedLocked(l harness.Lister, e harness.Session, key string) {
 		if key != harness.Key(e.Harness, e.ID) {
 			s.k = key
 		}
+		// /clear and /resume move a process to another conversation: it stays the same agent, under the same address,
+		// and the MCP server it started still names the id the process had first
+		if before := d.sameProcessLocked(e); before != nil {
+			s.name, s.aka, s.was = before.name, before.aka, append(before.was[max(0, len(before.was)-7):], before.id)
+			d.removeLocked(before.key())
+		}
 		d.sessions[key] = s
 	}
 	statusChanged := s.status != e.Status
 	// the name is cleaned as the hub cleans it, so this laptop, the hub and every message use the same one. A session
 	// its person didn't name is named after itself, never after a folder: it keeps its address wherever it works
 	switch {
-	case !e.Derived:
-		s.name = protocol.Clean(e.Name, false) // "" for a session Claude Code doesn't name (claude -p): shown nowhere
+	case !e.Derived: // as an address: "" for a session Claude Code doesn't name (claude -p), shown nowhere
+		d.renameLocked(s, d.uniqueLocked(protocol.NameKey(e.Name), key))
 	case s.name == "":
-		s.name = d.autoNameLocked(e.Harness, e.ID, key)
+		s.name = d.autoNameLocked(e.Harness, cmp.Or(e.First, e.ID), key)
 	}
 	s.cwd, s.sock, s.app, s.version = e.Cwd, e.Socket, e.App, e.Version
 	if sock := d.sockets[procKey(e.Harness, e.ID, e.PID)]; sock != "" { // what the harness documents wins over its registry
@@ -354,6 +365,56 @@ func (d *Daemon) listedLocked(l harness.Lister, e harness.Session, key string) {
 		d.gitLocked(s)
 	}
 	d.changed()
+}
+
+// sameProcessLocked finds the session that harness process e.PID had before it moved to conversation e.ID.
+func (d *Daemon) sameProcessLocked(e harness.Session) *session {
+	for _, o := range d.sessions {
+		if o.harness == e.Harness && o.pid == e.PID && o.started == e.Started && o.id != e.ID && !o.hooked {
+			return o
+		}
+	}
+	return nil
+}
+
+// renameLocked gives session s the name its person gave it. The name it had stays an address of it, and the
+// messages a mute held for it wait under the new one.
+func (d *Daemon) renameLocked(s *session, name string) {
+	old := s.name
+	if old == name {
+		return
+	}
+	s.name, s.aka = name, slices.DeleteFunc(s.aka, func(a string) bool { return a == name || a == old })
+	if old == "" {
+		return
+	}
+	s.aka = append(s.aka[max(0, len(s.aka)-protocol.MaxAka+1):], old)
+	if held := d.held[old]; len(held) > 0 {
+		d.held[name] = append(d.held[name], held...)
+		delete(d.held, old)
+	}
+}
+
+// uniqueLocked is name, or name-2, name-3… when another session on this laptop has it: two agents of one person
+// never share an address.
+// ponytail: the person's agents on their other laptops aren't checked: the hub reaches the one the roster lists.
+func (d *Daemon) uniqueLocked(name, key string) string {
+	if name == "" {
+		return ""
+	}
+	for n := 1; ; n++ {
+		try := name
+		if n > 1 {
+			try = fmt.Sprintf("%s-%d", name, n)
+		}
+		taken := false
+		for k, o := range d.sessions {
+			taken = taken || k != key && o.name == try
+		}
+		if !taken {
+			return try
+		}
+	}
 }
 
 // autoNameLocked names session key, whose harness gives it no name its person chose, after its id: claude-0905 for
@@ -386,7 +447,7 @@ func (d *Daemon) autoNameLocked(h, id, key string) string {
 
 // statusLocked records a session's new status. One that works again gets the notes it was spared while idle.
 func (d *Daemon) statusLocked(s *session, status string, since int64) {
-	s.status, s.since = status, since
+	s.status, s.since, s.dismissed = status, since, false
 	if status != protocol.StatusWaiting {
 		s.needs = ""
 	}
@@ -637,6 +698,7 @@ func (d *Daemon) tickLoop() {
 		n++
 		if n%12 == 0 {
 			d.scanAll() // safety net for a missed file event
+			go d.survey()
 			go d.maybeUpdate()
 			go d.maybeReport()
 		}
@@ -648,7 +710,7 @@ func (d *Daemon) tickLoop() {
 			if out != nil {
 				go d.resend(out, 2*time.Minute)
 			}
-			go d.btwTick(askAgain)
+			go d.btwTick(btwEvery)
 		}
 		d.mu.Lock()
 		for k, s := range d.sessions {
@@ -668,6 +730,41 @@ func (d *Daemon) tickLoop() {
 		if idle {
 			log.Print("no agent session, console or question for a while: exiting")
 			d.shutdown()
+		}
+	}
+}
+
+// survey asks, once a minute, each Surveyor harness that has sessions here about its conversations, with the program
+// one of those sessions runs.
+func (d *Daemon) survey() {
+	d.mu.Lock()
+	exes := map[string]string{}
+	for _, s := range d.sessions {
+		if _, ok := setup.Harness(s.harness).(harness.Surveyor); ok && s.hooked && exes[s.harness] == "" && s.running() {
+			exes[s.harness] = harness.Executable(s.pid)
+		}
+	}
+	d.mu.Unlock()
+	for h, exe := range exes {
+		d.surveyed(h, setup.Harness(h).(harness.Surveyor).Survey(exe))
+	}
+}
+
+// surveyed takes in what harness h says of its conversations: a session gets the title its hooks don't give, and one
+// whose conversation no process has open any more goes, which its hooks never say (Antigravity has no hook at its
+// end). One at work stays: its hooks say otherwise.
+func (d *Daemon) surveyed(h string, convs map[string]harness.Conversation) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for k, s := range d.sessions {
+		c, ok := convs[s.id]
+		switch {
+		case s.harness != h || !s.hooked || !ok:
+		case !c.Open && s.status != protocol.StatusBusy:
+			d.removeLocked(k)
+		case c.Title != "" && c.Title != s.act.Title:
+			s.act.Title = c.Title
+			d.changed()
 		}
 	}
 }
@@ -722,17 +819,7 @@ func fitFiles(agents []protocol.Agent, budget int) {
 // byIDLocked finds a session by its id, in any harness.
 func (d *Daemon) byIDLocked(id string) *session {
 	for _, s := range d.sessions {
-		if s.id == id {
-			return s
-		}
-	}
-	return nil
-}
-
-// byPIDLocked finds a session that the harness process pid runs.
-func (d *Daemon) byPIDLocked(pid int) *session {
-	for _, s := range d.sessions {
-		if s.pid == pid {
+		if s.id == id || slices.Contains(s.was, id) {
 			return s
 		}
 	}
@@ -1403,7 +1490,7 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 	}
 	var target *session
 	for _, s := range d.sessions {
-		if s.name == agent {
+		if s.name == agent || target == nil && slices.Contains(s.aka, agent) { // renamed as the message came
 			target = s
 		}
 	}
@@ -1443,8 +1530,14 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 			"it gets this once its person prompts it again"
 	}
 	d.handed[key] = true // taken before the push: a copy arriving meanwhile isn't pushed again
+	push := func() error { return p.Push(to, protocol.Prompt(m)) }
+	if r, ok := p.(harness.Replier); ok && m.From != protocol.System && !strings.HasPrefix(m.ID, protocol.LateBtw) {
+		if replyTo := d.peerSockLocked(m.From); replyTo != "" {
+			push = func() error { return r.PushFrom(to, protocol.Prompt(m), m.From, replyTo) }
+		}
+	}
 	d.mu.Unlock()
-	if err := p.Push(to, protocol.Prompt(m)); err != nil {
+	if err := push(); err != nil {
 		d.mu.Lock()
 		delete(d.handed, key) // tried again when the message comes back
 		d.mu.Unlock()

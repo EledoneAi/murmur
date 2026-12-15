@@ -200,7 +200,7 @@ func TestAliveNamesOneProcess(t *testing.T) {
 // murmur's entries written twice, by hand or by a merge of dotfiles, become one in the first one's place.
 func TestReplaceOursTwice(t *testing.T) {
 	mine := json.RawMessage(`{"hooks":[{"type":"command","command":"mine"}]}`)
-	old := json.RawMessage(`{"matcher":"","hooks":[{"type":"command","command":"/usr/local/bin/murmur hook start"}]}`)
+	old := json.RawMessage(`{"matcher":"","hooks":[{"type":"command","command":"/usr/local/bin/murmur hook claude start"}]}`)
 	entry := json.RawMessage(ourStart)
 	out, _ := Replace([]json.RawMessage{old, mine, entry, old}, entry)
 	if got := string(Marshal(out)); got != string(Marshal([]json.RawMessage{entry, mine})) {

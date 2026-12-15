@@ -47,20 +47,6 @@ type Settings struct {
 	// start of each session.
 	Agreements string `json:"agreements,omitempty"`
 
-	// Chat is where the hub posts for the team: pings for agents left waiting, the weekly report. ChatKind says the
-	// format: slack, google-chat, discord, teams, or generic (a JSON body {"text": …}).
-	ChatWebhook string `json:"chat_webhook,omitempty"`
-	ChatKind    string `json:"chat_kind,omitempty"`
-	// WaitPingMinutes is how long an agent waits for its person before the team's chat hears of it; 0 for never.
-	WaitPingMinutes int `json:"wait_ping_minutes"`
-	// Working hours, in TimeZone, when the hub pings people: Monday to Friday only when Weekdays is on.
-	WorkStart int    `json:"work_start"`
-	WorkEnd   int    `json:"work_end"`
-	Weekdays  bool   `json:"weekdays"`
-	TimeZone  string `json:"time_zone"`
-	// WeeklyReport posts the team's week to the chat on Monday at WorkStart.
-	WeeklyReport bool `json:"weekly_report"`
-
 	AnnounceHours int `json:"announce_hours"` // how long an announcement to a repo stays up
 
 	// Btw lets people and their agents ask an agent a question by the way, which a throwaway copy of its conversation
@@ -69,11 +55,6 @@ type Settings struct {
 	Btw        bool `json:"btw"`
 	BtwPerHour int  `json:"btw_per_hour"`
 
-	// GitHub tells agents when a pull request merges over their unpushed work: GitHub sends pull request events
-	// signed with WebhookSecret to /github/webhook, and the hub reads changed files with Token (read-only).
-	GitHubWebhookSecret string `json:"github_webhook_secret,omitempty"`
-	GitHubToken         string `json:"github_token,omitempty"`
-
 	Updated   time.Time `json:"updated,omitzero"`
 	UpdatedBy string    `json:"updated_by,omitempty"`
 }
@@ -81,8 +62,8 @@ type Settings struct {
 // Defaults are the settings of a new hub, before its environment and its admins change them.
 func Defaults() Settings {
 	return Settings{TokenDays: 90, SendsPerMinute: 20, LoopMax: 12, LoopMinutes: 10, MaxAgents: 64,
-		MaxLaptops: 10, DownloadsPerHour: 120, UpdatePolicy: "auto", CheckHours: 24, ReleaseCheck: true, WaitPingMinutes: 15,
-		WorkStart: 9, WorkEnd: 19, Weekdays: true, TimeZone: "UTC", WeeklyReport: true, AnnounceHours: 24, Btw: true, BtwPerHour: 30}
+		MaxLaptops: 10, DownloadsPerHour: 120, UpdatePolicy: "auto", CheckHours: 24, ReleaseCheck: true,
+		AnnounceHours: 24, Btw: true, BtwPerHour: 30}
 }
 
 const settingsKey = "settings"
@@ -107,26 +88,11 @@ func (s Settings) Valid() error {
 		{"max_laptops", "laptops per person", s.MaxLaptops, 1, 1000},
 		{"downloads_per_hour", "downloads per hour", s.DownloadsPerHour, 1, 100000},
 		{"check_hours", "hours between checks", s.CheckHours, 0, 24 * 30},
-		{"wait_ping_minutes", "minutes before a wait is pinged", s.WaitPingMinutes, 0, 24 * 60},
-		{"work_start", "start of the working day", s.WorkStart, 0, 23},
-		{"work_end", "end of the working day", s.WorkEnd, 1, 24},
 		{"announce_hours", "hours an announcement stays up", s.AnnounceHours, 1, 24 * 30},
 	} {
 		if c.v < c.lo || c.v > c.hi {
 			return settingError{c.field, fmt.Sprintf("%s must be between %d and %d", c.name, c.lo, c.hi)}
 		}
-	}
-	if s.WorkEnd <= s.WorkStart {
-		return settingError{"work_end", "the working day must end after it starts"}
-	}
-	if _, err := time.LoadLocation(s.TimeZone); err != nil {
-		return settingError{"time_zone", fmt.Sprintf("time zone %q: use a name like Europe/Paris or UTC", s.TimeZone)}
-	}
-	if s.ChatWebhook != "" && !strings.HasPrefix(s.ChatWebhook, "https://") {
-		return settingError{"chat_webhook", "the chat webhook must be an https:// address"}
-	}
-	if !slices.Contains([]string{"", "slack", "google-chat", "discord", "teams", "generic"}, s.ChatKind) {
-		return settingError{"chat_kind", fmt.Sprintf("chat kind %q: use slack, google-chat, discord, teams or generic", s.ChatKind)}
 	}
 	if utf8.RuneCountInString(s.Agreements) > 4000 { // characters, as the admin form counts them
 		return settingError{"agreements", "the agreements are longer than 4000 characters: keep them to one page"}

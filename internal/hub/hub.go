@@ -33,7 +33,6 @@ type Config struct {
 	// TrustProxy reads a client's address from the last X-Forwarded-For hop, which the proxy in front appends: only
 	// with a proxy, since anyone can write that header.
 	TrustProxy bool
-	GitHubURL  string // GitHub Enterprise Server, whose API the merge notices may call besides api.github.com
 	Log        *slog.Logger
 }
 
@@ -58,39 +57,36 @@ type Hub struct {
 	id    string
 	log   *slog.Logger
 
-	mu        sync.Mutex
-	settings  Settings
-	users     map[string]*store.User         // by email, as the store had them at the last reload
-	handles   map[string]*store.User         // by handle
-	devices   map[string]*store.Device       // by id
-	tokens    map[string]*store.Device       // by token hash
-	links     map[string]*link               // laptops connected to this instance, or gone less than `grace` ago
-	remote    map[string]*presence           // laptops on other instances, by device id
-	asked     map[string]time.Time           // instance -> when this one last asked it for its laptops
-	waiting   map[string]*waiter             // message id -> the sender to tell when it is delivered
-	asides    map[string]*aside              // question by the way id -> the laptops it went between: btw.go
-	asks      map[string][]time.Time         // person -> their recent questions by the way, for BtwPerHour
-	asksAgain map[string][]time.Time         // person -> their recent questions asked again that this instance didn't know
-	pages     map[string]chan protocol.Frame // message id -> the team page here waiting for its answer
-	streams   map[chan struct{}]bool         // the team pages open here, told when the roster changes
-	teamPage  atomic.Pointer[teamEvent]      // what the last roster told the team pages, while some are open
-	newLinks  []*link                        // said hello since the last roster: the next one goes to them first
-	out       handout                        // where rosters leave for the laptops here
-	changes   uint64                         // agents reports from laptops here, counted: what a roster has
-	seq       int64                          // the latest presence this instance published: publishLinkLocked
-	colours   map[string]int                 // by email, until people change: coloursLocked
-	news      []announcement                 // announcements to repos, newest first, as the store had them
-	newsMu    sync.Mutex                     // one change to the stored announcements at a time
-	pairs     map[string]*pair
-	sends     map[string][]time.Time // sender address -> recent sends
-	reloaded  time.Time
-	dirty     chan struct{}
-	gets      downloads
-	sums      sync.Map // client binary name -> its SHA-256
-	stats     teamStats
-	stop      context.CancelFunc
-	index     atomic.Pointer[overlapIndex] // the latest, built with each roster
-	done      <-chan struct{}              // closed when the hub stops
+	mu       sync.Mutex
+	settings Settings
+	users    map[string]*store.User         // by email, as the store had them at the last reload
+	handles  map[string]*store.User         // by handle
+	devices  map[string]*store.Device       // by id
+	tokens   map[string]*store.Device       // by token hash
+	links    map[string]*link               // laptops connected to this instance, or gone less than `grace` ago
+	remote   map[string]*presence           // laptops on other instances, by device id
+	asked    map[string]time.Time           // instance -> when this one last asked it for its laptops
+	waiting  map[string]*waiter             // message id -> the sender to tell when it is delivered
+	asks     map[string][]time.Time         // person -> their recent questions by the way, for BtwPerHour
+	pages    map[string]chan protocol.Frame // message id -> the team page here waiting for its answer
+	streams  map[chan struct{}]bool         // the team pages open here, told when the roster changes
+	teamPage atomic.Pointer[teamEvent]      // what the last roster told the team pages, while some are open
+	newLinks []*link                        // said hello since the last roster: the next one goes to them first
+	out      handout                        // where rosters leave for the laptops here
+	changes  uint64                         // agents reports from laptops here, counted: what a roster has
+	seq      int64                          // the latest presence this instance published: publishLinkLocked
+	colours  map[string]int                 // by email, until people change: coloursLocked
+	news     []announcement                 // announcements to repos, newest first, as the store had them
+	newsMu   sync.Mutex                     // one change to the stored announcements at a time
+	pairs    map[string]*pair
+	sends    map[string][]time.Time // sender address -> recent sends
+	reloaded time.Time
+	dirty    chan struct{}
+	gets     downloads
+	sums     sync.Map // client binary name -> its SHA-256
+	stop     context.CancelFunc
+	index    atomic.Pointer[overlapIndex] // the latest, built with each roster
+	done     <-chan struct{}              // closed when the hub stops
 }
 
 // link is one laptop connected to this instance.
@@ -110,8 +106,6 @@ type link struct {
 	btw     bool        // it said protocol.CanBtw on hello: it carries questions by the way
 	answers []time.Time // its recent answers by the way, and notes, each counted apart: btw.go
 	notes   []time.Time //
-
-	went map[string]went // the questions it asked that went on lately: btw.go
 }
 
 type waiter struct {
@@ -141,9 +135,8 @@ func New(ctx context.Context, cfg Config, st store.Store, b bus.Bus) (*Hub, erro
 		cfg: cfg, store: st, bus: b, id: cfg.Instance, log: cfg.Log, stop: stop,
 		links: map[string]*link{}, remote: map[string]*presence{}, asked: map[string]time.Time{}, waiting: map[string]*waiter{}, pairs: map[string]*pair{},
 		pages: map[string]chan protocol.Frame{}, streams: map[chan struct{}]bool{}, done: ctx.Done(),
-		sends: map[string][]time.Time{}, dirty: make(chan struct{}, 1), asides: map[string]*aside{}, asks: map[string][]time.Time{},
-		asksAgain: map[string][]time.Time{},
-		gets:      downloads{seen: map[string][]time.Time{}},
+		sends: map[string][]time.Time{}, dirty: make(chan struct{}, 1), asks: map[string][]time.Time{},
+		gets: downloads{seen: map[string][]time.Time{}},
 	}
 	if err := h.loadSettings(ctx); err != nil {
 		stop()
@@ -165,17 +158,14 @@ func New(ctx context.Context, cfg Config, st store.Store, b bus.Bus) (*Hub, erro
 	return h, nil
 }
 
-// Close drops every laptop so each reconnects at once, to another instance if this one is going away, saves the
-// counts this instance hasn't saved yet, and stops its loops.
+// Close drops every laptop so each reconnects at once, to another instance if this one is going away, and stops its
+// loops.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	for _, l := range h.links {
 		l.cancel()
 	}
 	h.mu.Unlock()
-	ctx, done := context.WithTimeout(context.Background(), 5*time.Second)
-	defer done()
-	h.flushStats(ctx)
 	h.stop()
 }
 

@@ -62,7 +62,7 @@ body:
     attributes:
       label: The hub
       description: |
-        Its version, where it runs (docker run, Docker Compose, Kubernetes, Cloud Run, Fly.io…), how many instances,
+        Its version, where it runs (docker run, Docker Compose, Kubernetes, Cloud Run…), how many instances,
         the kind of STORE and BUS (sqlite, postgres, redis, firestore…) and the identity provider.
         Don't paste URLs that hold passwords.
 

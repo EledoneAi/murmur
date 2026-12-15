@@ -28,6 +28,19 @@ type Entry struct {
 	ProcStart string `json:"procStart"`
 	Entry     string `json:"entrypoint"`
 	Version   string `json:"version"` // Claude Code's version in that session
+	// the conversations the process had before /clear or /resume moved it on, newest first
+	Former []struct {
+		SessionID string `json:"sessionId"`
+	} `json:"formerNames"`
+}
+
+// First is the id of the first conversation the process had.
+// ponytail: as far back as Claude Code keeps formerNames.
+func (e Entry) First() string {
+	if len(e.Former) == 0 {
+		return e.SessionID
+	}
+	return e.Former[len(e.Former)-1].SessionID
 }
 
 // Derived says Claude Code made the session's name up from the folder it started in ("derived" since 2.1.310, "auto"
@@ -120,7 +133,7 @@ func (Claude) Sessions() []harness.Session {
 		case harness.Alive(e.PID) && e.Kind != "daemon":
 			out = append(out, harness.Session{Harness: Name, ID: e.SessionID, PID: pid, Started: e.ProcStart, Name: e.Name,
 				Derived: e.Derived(), Cwd: e.Cwd, Status: e.Status, Since: e.StatusAt, App: AppOf(e.Entry),
-				Version: e.Version, Socket: e.Socket})
+				Version: e.Version, Socket: e.Socket, First: e.First()})
 		}
 	}
 	return out

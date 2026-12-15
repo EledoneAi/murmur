@@ -346,7 +346,7 @@ func (m *model) helpItems() []item {
 			{"ACT", "r", "reply to the selected question"}, {"ACT", "b", "ask the selected agent by the way; it won't see it"},
 			{"ACT", "y x", "let a held message through, or drop it"},
 			{"ACT", "y x", "share an answer by the way once you read it whole, or drop it"}, {"ACT", "y x", "let a cold question by the way run, or decline it"},
-			{"ACT", "x", "mark a question or a failed message done"}, {"ACT", "i", "introduce two agents that are out of tune"},
+			{"ACT", "x", "mark a question or failed message done; an agent not waiting"}, {"ACT", "i", "introduce two agents that are out of tune"},
 			{"ACT", "o", "open the pull request"}, {"ACT", "c", "copy the address"}, {"ACT", "z", "mute for an hour, a day, until unmuted"},
 			{"ACT", "g", "go to your agent's terminal (tmux, iTerm2, WezTerm, kitty)"}, {"ACT", "*", "pin a constellation to the top"},
 			{"ACT", "N", "nudge a teammate whose agent waits for them"},

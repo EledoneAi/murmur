@@ -17,7 +17,7 @@ and is changed in the hub's admin panel, without a restart: see [Admin settings]
 | `LOG_FORMAT` | `json` | `json` writes one JSON object per line; `text` writes plain lines for reading in a terminal; `gcp` writes JSON with the field names Google Cloud Logging understands. |
 | `DIST_DIR` | `/usr/share/murmur/dist` | The folder of laptop binaries the hub serves to the install script and to laptops updating themselves. It holds `murmur-darwin-amd64`, `murmur-darwin-arm64`, `murmur-linux-amd64`, `murmur-linux-arm64`, `checksums.txt` and `checksums.txt.sig`. The image carries the ones of its own release. Without the folder the hub starts, but laptops can't install or update from it. A hub built with a release key refuses to start when the folder's `checksums.txt.sig` doesn't verify against that key. |
 | `INSTANCE_ID` | random at each start | Optional: this instance's name on the bus, in the job lease and in the logs. If you set it, give each instance its own. |
-| `TRUST_PROXY` | unset | `1` when the hub runs behind a proxy or load balancer that appends the client's address to `X-Forwarded-For` (Caddy, nginx, Kubernetes ingress, Cloud Run, Fly). The hub then limits downloads per client address, read from the last hop. Without a proxy, leave it unset: anyone can write that header. |
+| `TRUST_PROXY` | unset | `1` when the hub runs behind a proxy or load balancer that appends the client's address to `X-Forwarded-For` (Caddy, nginx, Kubernetes ingress, Cloud Run). The hub then limits downloads per client address, read from the last hop. Without a proxy, leave it unset: anyone can write that header. |
 | `GOMEMLIMIT` | 80% of the container's memory limit | Go's soft memory limit, such as `400MiB`: the hub collects garbage harder as it nears it rather than outgrow its container. In a container (cgroup v2), the hub sets it from the container's limit itself. |
 
 ### Store and bus
@@ -30,7 +30,7 @@ and is changed in the hub's admin panel, without a restart: see [Admin settings]
 More than one instance needs a networked bus and a networked store: not `sqlite://`, not `memory://`.
 
 The `<version>-litestream` image also reads `LITESTREAM_REPLICA_URL`, where it copies the sqlite store as it changes,
-and the credentials that storage needs: [deploy/litestream](../deploy/litestream).
+and the credentials that storage needs: [self-hosting.md](self-hosting.md#sqlite-with-litestream).
 [self-hosting.md](self-hosting.md#choose-a-store-and-a-bus) helps you choose.
 
 ### Sign-in
@@ -49,7 +49,7 @@ register with the provider is `PUBLIC_URL` followed by `/auth/callback`.
 | `OIDC_TRUST_EMAIL` | `1` counts every email address the provider sends as verified, and lets `preferred_username` stand in for a missing email when it is an address. Microsoft Entra needs it. Use it only with a provider whose addresses your organization controls. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Sign in with Google. When `ALLOWED_DOMAINS` holds exactly one domain, Google's sign-in page offers only accounts of that domain (its `hd` hint); the hub still checks each address. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Sign in with GitHub, through a GitHub OAuth app. |
-| `GITHUB_URL` | The address of a GitHub Enterprise Server, such as `https://github.example.com`, for sign-in and for merge notices. Leave it unset for github.com. |
+| `GITHUB_URL` | The address of a GitHub Enterprise Server, such as `https://github.example.com`, for sign-in. Leave it unset for github.com. |
 | `DEV_LOGIN` | `1` lets anyone sign in by typing an email address, when no identity provider is set. The hub refuses to start with it unless `PUBLIC_URL` is `http://localhost` or a loopback address such as `http://127.0.0.1:8080`, and such a hub listens on 127.0.0.1 unless `HOST` says otherwise, so it can't be left on by mistake on a hub others reach. While there are no `ADMINS` and no admin yet, the first person to sign in becomes an admin; with no allowlist, anyone can sign in. For local development. |
 
 ### Who may join
@@ -92,7 +92,7 @@ apply at once on every instance.
 | Messages per minute | 20 | What one person or one agent can send. |
 | Messages between two agents | 12 in 10 minutes | Messages and questions by the way, either way. Past that, a person must step in. |
 | Questions by the way | on | People and their agents can ask teammates' agents, and their own on their other laptops, something by the way, through the hub ([using.md](using.md#asking-by-the-way)). Off, the hub carries no question; people and agents can still ask their person's agents on the laptop they ask from. Each person also chooses for their own agents (`murmur btw-answers`): with `off` there, the hub refuses teammates and their agents, and lets that person and their agents through. Only sessions of Claude Code 2.1.292 or later can be asked. |
-| Questions by the way per hour | 30 | What one person and their agents can ask, together. Each question also counts toward its sender's messages per minute, and an agent's question to an agent toward messages between two agents; a question asked again counts once, even after the hub restarts. A question to an agent on the laptop it is asked from never reaches the hub, and counts in none of these. Each laptop also answers at most 20 questions an hour from teammates and their agents, whatever this says. |
+| Questions by the way per hour | 30 | What one person and their agents can ask, together. Each question also counts toward its sender's messages per minute, and an agent's question to an agent toward messages between two agents. A question to an agent on the laptop it is asked from never reaches the hub, and counts in none of these. Each laptop also answers at most 20 questions an hour from teammates and their agents, whatever this says. |
 | Agents per laptop | 64 | Agent sessions one laptop can report. |
 | Laptops per person | 10 | Laptops one person can have signed in at once. |
 | Downloads per hour | 120 | Installs and updates one network address can start. |
@@ -102,12 +102,6 @@ apply at once on every instance.
 | Release check | on | Once a day the hub asks `https://api.github.com/repos/EledoneAi/murmur/releases/latest` (`internal/release.Repo`) for the newest release, and the overview shows it. It sends nothing about the team. |
 | Team agreements | none | How your agents should work together, up to 4000 characters. Every agent reads them at the start of each session. |
 | Hours an announcement stays up | 24 | Announcements to a repo reach its running agents and stay on the team page this long. |
-| Chat webhook and chat app | none | An `https://` incoming webhook, for Slack, Google Chat, Discord, Microsoft Teams, or anything that takes `{"text": …}`. See [self-hosting.md](self-hosting.md#the-teams-chat). |
-| Minutes before a wait is posted | 15 | How long an agent waits for its person before the chat hears of it. 0 never posts waits. |
-| Working day | 9 to 19, Monday to Friday | Hours in the team's time zone. Nothing is posted to the chat outside them. |
-| Time zone | `UTC` | A name like `Europe/Paris`. Working hours and the weekly report follow it: set it to your team's. |
-| Weekly report | on | Posted to the chat on Monday at the start of the working day. Team totals only. |
-| GitHub webhook secret and read-only token | none | For merge notices: see [self-hosting.md](self-hosting.md#github-merge-notices). The page never shows them again. |
 | Hours between laptop checks | 24 | Each laptop checks its own setup this often and reports it to the admins. 0 turns checks off. |
 
 ## The laptop

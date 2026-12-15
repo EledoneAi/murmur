@@ -15,7 +15,7 @@ This page helps you choose where to run it, which store and bus to use and how t
   proxy in front must allow WebSocket upgrades on `/ws` and leave connections open for many minutes.
 - **An identity provider** your team already signs in with.
 - **A place for its data**, the store. For one instance a sqlite file on a disk that survives restarts is enough.
-- **Nothing that signs people in before the hub.** Laptops, scripts and GitHub reach it without a browser, and the
+- **Nothing that signs people in before the hub.** Laptops and scripts reach it without a browser, and the
   hub signs people in itself. Leave the platform's own sign-in off: see
   [managed-services.md](managed-services.md#three-rules).
 
@@ -37,14 +37,12 @@ Open http://localhost:8080 and sign in by typing any email. The hub refuses to s
 |---|---|---|
 | One server, Docker Compose | [deploy/compose](../deploy/compose) | The simplest real setup. Caddy gets the certificate. Also a two-instance variant with Postgres. |
 | One server, binary and systemd | [deploy/systemd](../deploy/systemd) | No Docker. Bring your own reverse proxy for HTTPS. |
-| A VM at Hetzner, Lightsail, DigitalOcean, EC2 or Azure | [deploy/vm](../deploy/vm) | The Compose recipe on the cheapest real setup, from about €6 a month before VAT. |
 | Kubernetes | [deploy/helm/murmur-hub](../deploy/helm/murmur-hub) | An Ingress or a Gateway API HTTPRoute. Check your controller's or gateway's timeouts for WebSockets. |
 | Google Cloud Run | [deploy/cloudrun](../deploy/cloudrun) | Connections last at most an hour, then laptops reconnect. No local disk: use Firestore or Cloud SQL. |
-| Fly.io | [deploy/fly](../deploy/fly) | One Machine with a volume for sqlite. |
-| Railway | [deploy/railway](../deploy/railway) | One service with a volume for sqlite. A redeploy disconnects laptops for a moment. |
-| Render | [deploy/render](../deploy/render) | One paid instance with a disk for sqlite. Free instances sleep. |
-| AWS: ECS Express Mode, or ECS on Fargate with your own load balancer | [deploy/aws](../deploy/aws) | No local disk: use RDS for PostgreSQL. |
-| Azure Container Apps, or App Service for Containers | [deploy/azure](../deploy/azure) | No disk safe for sqlite: use Azure Database for PostgreSQL. |
+
+Any other platform that runs a container, on a VM or as a service, can run the hub image
+`ghcr.io/eledoneai/murmur-hub`: give it a persistent volume for sqlite or a Postgres or Firestore store, and allow
+WebSockets (see [Reverse proxies and WebSockets](#reverse-proxies-and-websockets)).
 
 ### Not supported
 
@@ -58,7 +56,7 @@ These platforms run code per request and can't hold the long-lived WebSocket eac
 
 **AWS App Runner** has been closed to new customers since 30 April 2026
 ([AWS](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html)), and it never supported
-WebSockets. ECS Express Mode is AWS's replacement for it: see [deploy/aws](../deploy/aws).
+WebSockets. ECS Express Mode is AWS's replacement for it, and runs the hub image like any container platform.
 
 ## Choose a store and a bus
 
@@ -71,14 +69,13 @@ memory (`local://`).
 | Looking around | `memory://` | `local://` |
 | One instance on a server or a VM with a disk (most teams) | `sqlite:///data/murmur.db` (the image's default) | `local://` (the default) |
 | One instance on a platform without a lasting disk, such as Cloud Run | `postgres://...` or `firestore://PROJECT[/DATABASE]` | `local://` |
-| One instance without a lasting disk, on a platform that never runs two at once (ECS on Fargate with your own deployment settings) | `sqlite:///data/murmur.db` with the [Litestream image](../deploy/litestream) | `local://` |
+| One instance without a lasting disk, on a platform that never runs two at once | `sqlite:///data/murmur.db` with the [Litestream image](#sqlite-with-litestream) | `local://` |
 | More than one instance | `postgres://...` or `firestore://PROJECT[/DATABASE]` | `postgres://...`, `redis://...` or `rediss://...` |
 
 - **memory** loses everything when the hub stops: everyone signs in again.
 - **sqlite** is one file. It needs a disk that outlives the container, and only one instance may use it. Don't
-  put it on a network file system such as NFS, EFS or Azure Files. The image tagged `<version>-litestream` copies
-  it to object storage as it changes, and restores it into a new container: see
-  [deploy/litestream](../deploy/litestream).
+  put it on a network file system such as NFS or EFS. The image tagged `<version>-litestream` copies it to object
+  storage as it changes, and restores it into a new container: see [sqlite with Litestream](#sqlite-with-litestream).
 - **Postgres** can be both the store and the bus, so a two-instance hub needs nothing else. Any recent version
   works, managed or not. The bus needs a direct connection or a session pooler, not a transaction pooler.
 - **Redis** works as the bus only. It keeps nothing, so it needs no persistence or backups.
@@ -233,7 +230,7 @@ and resends what was not confirmed, so a cut costs a reconnection, not messages.
 - **Google Cloud Run** ends every request at its timeout, 60 minutes at most: deploy with `--timeout=3600`.
 - **Azure Container Apps and App Service** document a request timeout of 240 seconds, which App Service puts down
   to the Azure Load Balancer's idle timeout of four minutes. The pings keep a connection from sitting idle; if one is
-  still cut, the laptop reconnects ([deploy/azure](../deploy/azure)).
+  still cut, the laptop reconnects.
 - **Other proxies and load balancers**: allow WebSocket upgrades and set the idle timeout to an hour or more.
 
 Hub instances don't need sticky sessions: each laptop's connection stays on the instance it reached, and the bus
@@ -266,49 +263,109 @@ admins only, and every action that signs someone out or takes rights away asks f
 To take admin rights from someone listed in `ADMINS`, take them out of `ADMINS` too: otherwise they become an admin
 again at their next sign-in.
 
-## The team's chat
-
-With a chat webhook set in **Admin › Settings**, the hub posts to your team's chat (Slack, Google Chat, Discord,
-Microsoft Teams, or anything that takes `{"text": …}`):
-
-- an agent that has waited 15 minutes for its person (the default), once per wait: the person's handle, the
-  agent's name, repo and branch, how long, and the hub's address;
-- on Monday at the start of the working day, the week before in team totals: how long agents waited, the five
-  files changed in two checkouts at once most often, how many messages went between different people's agents,
-  and how many merge notices went out. A quiet week posts nothing.
-
-It posts only in working hours, 9 to 19 on weekdays by default, in the time zone of the settings, which is UTC
-until an admin changes it: set it to your team's. A wait that started at night is posted when the working day
-starts, if it still holds. A post the chat refuses is not tried again.
-
-## GitHub merge notices
-
-When a pull request merges on GitHub, the hub tells each online agent whose branch in that repo changes the same
-files, so it rebases before it pushes. To set it up:
-
-1. In **Admin › Settings**, under GitHub merge notices, enter a webhook secret (a long random string, such as
-   the output of `openssl rand -hex 32`) and a read-only token: a fine-grained personal access token with
-   **Pull requests: Read-only** on your repositories. The hub reads each merged pull request's files with it.
-2. In GitHub, in the repository's or the organization's settings, add a webhook: payload URL `PUBLIC_URL`
-   followed by `/github/webhook`, content type `application/json`, the same secret, and only the **Pull requests**
-   event.
-3. If a proxy sits in front of the hub, let it pass `/github/webhook` through.
-
-GitHub Enterprise Server works the same way when `GITHUB_URL` names it: the hub sends its token only to
-api.github.com and to that server.
-
 ## Backups
 
 Back up the store. The bus holds nothing worth keeping.
 
 - **sqlite**: copy the file while the hub runs with `sqlite3 murmur.db ".backup copy.db"`. Each recipe shows
   where the file is. For a copy that keeps up as the file changes, run the
-  [Litestream image](../deploy/litestream).
+  [Litestream image](#sqlite-with-litestream).
 - **Postgres**: `pg_dump`, or your provider's automated backups.
 - **Firestore**: scheduled backups or point-in-time recovery, which Google Cloud offers for each database.
 
 Without a backup, losing the store means everyone signs in again, laptops are connected again, and messages
 waiting for people who were offline are gone. Live presence rebuilds itself as laptops reconnect.
+
+## sqlite with Litestream
+
+The hub image tagged `<version>-litestream`, such as `ghcr.io/eledoneai/murmur-hub:2.0.1-litestream`, is the hub
+plus [Litestream](https://litestream.io). Litestream copies the sqlite store to object storage (Amazon S3, Google
+Cloud Storage, Azure Blob Storage and others) about once a second. When a container starts without the sqlite
+file, Litestream restores it from that copy before the hub starts. `ghcr.io/eledoneai/murmur-hub:litestream`
+follows the latest release. To build it yourself, run `make image-litestream`.
+
+So one instance can keep sqlite where there is no lasting disk, and a hub that has a disk gets a continuous backup.
+Replication is asynchronous: if the container is killed, the last second or so of writes can be lost. A normal stop
+sends SIGTERM, and Litestream copies everything before it exits. For the hub, a lost second means at most a sign-in
+or a waiting message.
+
+Litestream allows one writer per copy: two instances writing to the same place can leave a copy you can't restore
+([Litestream](https://litestream.io/tips/)). Use the image only where the platform stops the old instance before it
+starts the new one: a VM with Docker Compose or systemd, a single instance on a platform with a volume, Kubernetes
+with one replica and the chart's volume. Don't use it on Google Cloud Run, Azure Container Apps or App Service, nor
+on a platform that deploys canaries: there, old and new instances overlap during an update.
+
+The image reads Litestream's settings from `/etc/litestream.yml`, which is
+[deploy/docker/litestream.yml](../deploy/docker/litestream.yml). It copies `/data/murmur.db`, the image's default
+`STORE`, to the address in `LITESTREAM_REPLICA_URL`:
+
+| Storage | `LITESTREAM_REPLICA_URL` | Credentials |
+|---|---|---|
+| Amazon S3 | `s3://<bucket>/murmur` | The pod's or machine's IAM role, or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` |
+| Google Cloud Storage | `gs://<bucket>/murmur` | The service account on Google Cloud, or `GOOGLE_APPLICATION_CREDENTIALS` naming a key file |
+| Azure Blob Storage | `abs://<account>@<container>/murmur` | `LITESTREAM_AZURE_ACCOUNT_KEY` |
+| A folder, for trying it | `file:///<path>` | None |
+
+Keep the bucket private, and let the hub's credentials reach only it; Litestream's guides list the permissions each
+storage needs ([S3](https://litestream.io/guides/s3/)). Let nothing else write there: whoever can write the copy can
+replace the hub's database, as a container that starts without the file restores what it finds. Without
+`LITESTREAM_REPLICA_URL`, the container stops at once with `file replica path required`. For other storage (SFTP,
+S3-compatible services) or other settings, mount your own file at `/etc/litestream.yml`
+([reference](https://litestream.io/reference/config/)), and keep the database path in step with `STORE`.
+
+To try it on your own machine, a Docker volume stands in for the bucket. The image runs as user 65532, so that user
+must own it:
+
+```sh
+docker volume create murmur-replica
+docker run --rm -v murmur-replica:/replica alpine chown 65532:65532 /replica
+docker run --rm -p 127.0.0.1:8080:8080 -e DEV_LOGIN=1 -e PUBLIC_URL=http://localhost:8080 \
+  -e LITESTREAM_REPLICA_URL=file:///replica/murmur -v murmur-replica:/replica \
+  ghcr.io/eledoneai/murmur-hub:litestream
+```
+
+Sign in at http://localhost:8080, stop the container with Ctrl-C, and start it again: `/data` starts empty each
+time, and the log says `restore completed` before the hub starts, with your account still there.
+
+**On Kubernetes**, use the [Helm chart](../deploy/helm/murmur-hub) with one replica and its volume, a ReadWriteOnce
+PersistentVolumeClaim (`persistence.enabled`, the default):
+
+```yaml
+image:
+  tag: "<version>-litestream"
+env:
+  LITESTREAM_REPLICA_URL: s3://my-bucket/murmur
+# Keep the volume: it is what keeps two pods from writing at once. With a CSI storage class, ReadWriteOncePod does
+# it even for two pods on one node.
+# persistence:
+#   accessMode: ReadWriteOncePod
+```
+
+The chart's `Recreate` strategy stops the old pod before the new one starts during an upgrade, and only then. When a
+pod is evicted, or deleted as its node drains, Kubernetes starts the replacement at once, while the old pod may still
+be stopping ([Kubernetes](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment)).
+A ReadWriteOnce volume holds a replacement on another node back until the old pod lets go of it; two pods on the same
+node can still share it, which ReadWriteOncePod forbids
+([Kubernetes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes)). Without a volume
+(`persistence.enabled: false`, where `/data` is an `emptyDir`), nothing holds the replacement back: it restores the
+copy and writes to it while the old pod still does. Don't run the image that way. Give the pod its credentials
+through `serviceAccount.annotations` (IAM roles for service accounts on EKS, Workload Identity on GKE), or put the
+keys in the Secret that `existingSecret` names.
+
+**With Docker Compose**, set `MURMUR_IMAGE` to the `-litestream` tag in `.env`, with `LITESTREAM_REPLICA_URL` and the
+keys, for Amazon S3 (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`) or Azure Blob Storage
+(`LITESTREAM_AZURE_ACCOUNT_KEY`). `docker-compose.yml` passes them through. It mounts no key file, so it doesn't take
+Google Cloud Storage.
+
+**To go back in time**, know that Litestream keeps past states for a while and can restore one of them. Stop the hub,
+then restore into an empty volume and start the hub on it:
+
+```sh
+docker run --rm -v murmur-restored:/data -e LITESTREAM_REPLICA_URL=s3://<bucket>/murmur \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
+  --entrypoint /usr/local/bin/litestream ghcr.io/eledoneai/murmur-hub:<version>-litestream \
+  restore -timestamp 2026-10-01T12:00:00Z /data/murmur.db
+```
 
 ## Upgrading
 
@@ -336,5 +393,4 @@ Laptops never move to an older version because a hub says so, so rolling a hub b
 - `SESSION_SECRET` is long and random, and kept out of version control.
 - The store and the bus are not reachable from the internet, and they need a password.
 - `ALLOWED_DOMAINS`, `ALLOWED_EMAILS` or `ALLOWED_GITHUB_ORGS` is set, and `ADMINS` names at least one person.
-- An admin has set the team's time zone in **Admin › Settings**, if you use the team's chat.
 - The image tag is pinned to a release, and you know where its release notes are.
