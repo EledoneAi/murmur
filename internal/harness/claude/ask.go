@@ -49,12 +49,28 @@ func budget(tokens int) string {
 // denyAll is the hook that turns back every tool call the copy tries, whatever the permission rules allow: a
 // PreToolUse hook that exits with 2 refuses the call. Taking the tools away (--tools "") or denying them by rule would
 // change what the copy sends and write the whole conversation to the cache again, at 15 to 25 times the price, and the
-// copy would fake its tool calls in text. disableAllHooks would turn this hook off too. Each time it runs, it adds a
-// line to the file tried, which Ask counts: a copy that used a tool the hook never saw used it for real.
+// copy would fake its tool calls in text. disableAllHooks would turn this hook off too. Each time it runs, it adds the
+// call it turns back, its hook input on one line, to the file tried: a tool call of the copy's that neither the hook
+// nor Claude Code turned back ran for real.
 func denyAll(tried string) json.RawMessage {
+	q := shellQuote(tried)
 	b, _ := json.Marshal(map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*", "hooks": []any{
-		map[string]any{"type": "command", "command": "echo >> " + shellQuote(tried) + "; exit 2"}}}}})
+		map[string]any{"type": "command", "command": "cat >> " + q + "; echo >> " + q + "; exit 2"}}}}})
 	return b
+}
+
+// refusedBy is the ids of the tool calls the hook turned back, from what it wrote to tried.
+func refusedBy(tried []byte) map[string]bool {
+	ids := map[string]bool{}
+	for line := range bytes.SplitSeq(tried, []byte("\n")) {
+		var in struct {
+			ID string `json:"tool_use_id"`
+		}
+		if json.Unmarshal(line, &in) == nil && in.ID != "" {
+			ids[in.ID] = true
+		}
+	}
+	return ids
 }
 
 // shellQuote quotes s for a POSIX shell, as one word.
@@ -129,7 +145,7 @@ func (Claude) Ask(ctx context.Context, s harness.Session, q harness.Question) (h
 
 	args := append(slices.Clone(command[1:]), "-p", "--resume", s.ID, "--fork-session", "--session-id", q.Fork,
 		"--no-session-persistence", "--setting-sources", "", "--settings", settingsFile,
-		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "json",
+		"--permission-mode", "dontAsk", "--permission-prompts", "none", "--output-format", "stream-json", "--verbose",
 		"--max-turns", maxTurns, "--max-budget-usd", budget(q.Tokens))
 	cmd := exec.CommandContext(ctx, command[0], args...)
 	cmd.Dir, cmd.Env = s.Cwd, env
@@ -166,7 +182,7 @@ func (Claude) Ask(ctx context.Context, s harness.Session, q harness.Question) (h
 		code = exit.ExitCode()
 	}
 	b, _ := os.ReadFile(tried)
-	a, err := result(stdout.b, stderr.b, code, cloud(env, mine.Env), bytes.Count(b, []byte("\n")))
+	a, err := result(stdout.b, stderr.b, code, cloud(env, mine.Env), refusedBy(b))
 	a.Took = took
 	return a, err
 }
@@ -489,17 +505,19 @@ func cloud(env []string, settingsEnv map[string]json.RawMessage) string {
 
 // ---------------------------------------------------------------- what the copy said
 
-// result reads what claude -p --output-format json printed, with its exit code, into the answer, or into an error that
-// says what went wrong and, when the copy couldn't sign in, what its person can do. turnedBack is how many tool calls
-// the hook turned back. Each turn of the copy's after its first follows a tool call: a copy with more turns than that
-// used a tool the hook never saw, and its answer is dropped. Claude Code's permission_denials doesn't tell: it leaves
-// out the calls a hook refuses.
-func result(stdout, stderr []byte, code int, via string, turnedBack int) (harness.Answer, error) {
+// result reads what claude -p --output-format stream-json printed, with its exit code, into the answer, or into an
+// error that says what went wrong and, when the copy couldn't sign in, what its person can do. refused is the ids of
+// the tool calls the hook turned back. A tool call of the copy's that neither the hook nor Claude Code
+// (permission_denials, which lists the hook's too since 2.1.34x) turned back ran: what it read may be in the answer,
+// which is dropped. Turns say nothing: one may compact the conversation, or go on after a long answer.
+func result(stdout, stderr []byte, code int, via string, refused map[string]bool) (harness.Answer, error) {
 	var r struct {
 		Result  string `json:"result"`
 		IsError bool   `json:"is_error"`
 		Subtype string `json:"subtype"`
-		Turns   int    `json:"num_turns"`
+		Denials []struct {
+			ID string `json:"tool_use_id"`
+		} `json:"permission_denials"`
 		// total_cost_usd and modelUsage aren't the copy's: on a resumed conversation they count the session's too
 		Usage struct {
 			Input         int `json:"input_tokens"`
@@ -510,8 +528,13 @@ func result(stdout, stderr []byte, code int, via string, turnedBack int) (harnes
 	parsed := json.Unmarshal(lastLine(stdout), &r) == nil
 	a := harness.Answer{Tokens: max(r.Usage.Input+r.Usage.CacheCreation+r.Usage.CacheRead, 0)}
 	if parsed && !r.IsError && code == 0 {
-		if r.Turns > turnedBack+1 {
-			return a, errToolRan
+		for _, d := range r.Denials {
+			refused[d.ID] = true
+		}
+		for _, id := range toolCalls(stdout) {
+			if !refused[id] {
+				return a, errToolRan
+			}
 		}
 		if a.Text = answerText(r.Result); a.Text == "" {
 			return a, errors.New("the copy answered nothing")
@@ -548,6 +571,31 @@ func result(stdout, stderr []byte, code int, via string, turnedBack int) (harnes
 		return a, fmt.Errorf("claude exited with status %d: %s", code, why)
 	}
 	return a, errors.New("the copy's answer can't be read")
+}
+
+// toolCalls is the ids of the tool calls in the copy's messages, as stream-json prints them.
+func toolCalls(stdout []byte) []string {
+	var ids []string
+	for line := range bytes.SplitSeq(stdout, []byte("\n")) {
+		var m struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content []struct {
+					Type string `json:"type"`
+					ID   string `json:"id"`
+				} `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &m) != nil || m.Type != "assistant" {
+			continue
+		}
+		for _, c := range m.Message.Content {
+			if c.Type == "tool_use" || c.Type == "server_tool_use" {
+				ids = append(ids, c.ID)
+			}
+		}
+	}
+	return ids
 }
 
 // lastLine is the last line of what claude printed: its JSON follows whatever it may have printed before.
