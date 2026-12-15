@@ -1,10 +1,14 @@
  ╭─┬─╮                                                                                                        
- ● ● ●  murmur   Team › Billing                                          seen only by the people on each end  
+ ● ● ●  murmur   Team › alice/api-9b                                     seen only by the people on each end  
                                                                                                               
+                                                                                                              
+                                                                                                              
+                                                                                                              
+ 14:24  A api-9b ─▸ A api-1a                                                                               ✓  
+          I'm moving the OCR call behind the certifier flag. Rebase after my next push.                       
+                                                                                                              
+ 14:29  C billing-2 ─▸ A api-9b                                                                            ✓  
           I split shadow and live in certifier.go. Who calls Rerun()?                                         
-                                                                                                              
- 14:29  A alice ↝ B main-1  by the way                                  answered; waits for bob to share it…  
-          Is the retry limit read anywhere?                                                                   
                                                                                                               
  14:30  A api-9b ─▸ C billing-2                                                                            ✓  
           billing/rerun.go:88. Keep an alias until #1831 merges?                                              
@@ -19,10 +23,6 @@
                                                                                                               
  14:31  A alice ↝ A api-9b  by the way                                                its copy is answering…  
           Which test fails?                                                                                   
-                                                                                                              
- 14:31  D dave ↝ A api-1a  by the way                                                      waits for your go  
-          Are the OCR fixtures checked in?                                                                    
-        ↳ idle 2h; its copy would read 184k tokens, the whole conversation                                    
                                                                                                               
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 
  to A api-9b  write to send                                                                                   

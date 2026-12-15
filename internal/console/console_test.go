@@ -254,6 +254,7 @@ func TestGoldenScreens(t *testing.T) {
 		{"inspector-side", 140, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", "space"}},
 		{"inspector-full", 84, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", "space"}},
 		{"thread", 110, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "enter"}},
+		{"thread-constellation", 110, 0, nil, "group:alice/api-1a", []string{"enter"}},
 		{"composer", 110, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", "w", "O", "k"}},
 		{"palette", 110, 0, nil, "", []string{":", "w", "e", "b"}},
 		{"palette-actions", 110, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", ":", "a", "p", "i", "9", "b"}},
@@ -439,8 +440,8 @@ func TestPinAndClick(t *testing.T) {
 	y = slices.IndexFunc(lines, func(l line) bool { return l.key == "agent:carol/web-2" })
 	m.click(tea.Mouse{X: 30, Y: y})
 	m.click(tea.Mouse{X: 30, Y: y})
-	if m.thread == nil || m.thread.name != "Search" {
-		t.Fatal("a double click doesn't open the thread")
+	if m.thread == nil || m.thread.name != "carol/web-2" || m.thread.to != "carol/web-2" {
+		t.Fatal("a double click doesn't open the agent's thread")
 	}
 }
 

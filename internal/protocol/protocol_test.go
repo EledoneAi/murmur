@@ -78,3 +78,23 @@ func TestInTouch(t *testing.T) {
 		t.Fatalf("in touch: %v", in)
 	}
 }
+
+func TestNameKey(t *testing.T) {
+	for in, want := range map[string]string{
+		"Gestion des quantités":                          "gestion-des-quantites",
+		"gestion-des-quantites":                          "gestion-des-quantites",
+		"Alerte et suggestions d'articles EAN/référence": "alerte-et-suggestions-d-articles-ean-reference",
+		"  main_1  ":                                     "main-1",
+		"re\u00adview-1":                                 "review-1",
+		"Cafe\u0301":                                     "cafe",
+		"Cœur ÉTÉ":                                       "coeur-ete",
+		"claude-0905":                                    "claude-0905",
+		"重构 API":                                         "重构-api",
+		"---":                                            "",
+		"a very long name that goes on and on past the forty-eight rune cap": "a-very-long-name-that-goes-on-and-on-past-the-fo",
+	} {
+		if got := NameKey(in); got != want {
+			t.Errorf("NameKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

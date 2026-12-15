@@ -516,6 +516,8 @@ func (m *model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return m, m.do(ipc.Request{Op: "done", ID: n.msg.ID}, "Marked done")
 			case needAsideHeld, needAsideCold:
 				return m, m.settle(n.btw, false)
+			case needApprove:
+				return m, m.do(ipc.Request{Op: "dismiss", To: n.who}, agentName(n.who)+" shows idle until it works again")
 			}
 		}
 	}
@@ -1048,6 +1050,9 @@ func (m *model) footerKeys(b *board) []string {
 		keys = append(keys, "y", "go", "x", "decline")
 	case r != nil && r.mine && r.st == needsYou:
 		keys = append(keys, "g", "terminal")
+		if isNeed {
+			keys = append(keys, "x", "not waiting")
+		}
 	case r != nil && r.st == waitsOwner:
 		keys = append(keys, "N", "nudge "+r.person)
 	}

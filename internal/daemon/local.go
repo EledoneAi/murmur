@@ -54,7 +54,15 @@ func (d *Daemon) serve(c net.Conn) {
 		d.mu.Lock()
 		snap := d.snapshotLocked()
 		d.mu.Unlock()
-		_ = enc.Encode(ipc.Reply{OK: true, Text: whoText(snap, req.Harness != ""), State: snap.State})
+		caller := ""
+		if req.PID != 0 || req.Session != "" {
+			d.mu.Lock()
+			if s := d.senderLocked(req); s != nil {
+				caller = s.name
+			}
+			d.mu.Unlock()
+		}
+		_ = enc.Encode(ipc.Reply{OK: true, Text: whoText(snap, req.Harness != "", caller), State: snap.State})
 	case "send":
 		_ = enc.Encode(d.send(req))
 	case "done":
@@ -67,6 +75,22 @@ func (d *Daemon) serve(c net.Conn) {
 		}
 		d.mu.Unlock()
 		d.changed()
+		_ = enc.Encode(ipc.Reply{OK: true})
+	case "dismiss": // its person says the agent doesn't wait for them: murmur missed the end of what it waited for
+		d.mu.Lock()
+		_, name := protocol.Split(req.To)
+		found := false
+		for _, s := range d.sessions {
+			if s.name == name {
+				s.dismissed, found = true, true
+			}
+		}
+		d.mu.Unlock()
+		d.changed()
+		if !found {
+			_ = enc.Encode(ipc.Reply{Err: name + " isn't one of this laptop's agents"})
+			break
+		}
 		_ = enc.Encode(ipc.Reply{OK: true})
 	case "agreements":
 		d.mu.Lock()
@@ -222,7 +246,7 @@ func (d *Daemon) onHook(ev harness.Event) (string, string) {
 	if !listed {
 		d.hookedLocked(ev)
 	} else if s := d.sessions[key]; s != nil && ev.Kind == harness.Needs && ev.Needs != "" && s.needs != ev.Needs {
-		s.needs = ev.Needs // its status comes from the harness's registry
+		s.needs, s.dismissed = ev.Needs, false // its status comes from the harness's registry
 		d.changed()
 	}
 	if s := d.sessions[key]; s != nil && !ev.Sub { // hooks say where the session works now, whatever its registry says
@@ -348,6 +372,10 @@ func (d *Daemon) send(req ipc.Request) ipc.Reply {
 			return ipc.Reply{Err: "this session is not on murmur yet; try again in a few seconds"}
 		}
 		from = s.name
+		if why := d.toTheirAgentsLocked(req); why != "" {
+			d.mu.Unlock()
+			return ipc.Reply{Err: why}
+		}
 	}
 	out, state, wait := d.out, d.state, cmp.Or(d.wait, sendWait)
 	if out == nil && (strings.HasPrefix(state, "not signed in") || strings.HasPrefix(state, "signed out")) {
@@ -415,8 +443,9 @@ func (d *Daemon) send(req ipc.Request) ipc.Reply {
 // whoText is what the `who` tool and `murmur who` print: for an agent, which asks through its tools, or for its
 // person. What teammates' agents and laptops say about themselves (names, repos, branches, titles) is quoted: agents
 // read it as data.
-func whoText(s ipc.Snapshot, agent bool) string {
+func whoText(s ipc.Snapshot, agent bool, caller string) string {
 	var b strings.Builder
+	b.WriteString(nearText(s, caller))
 	for _, p := range s.People {
 		if p.Handle == "" {
 			continue // this laptop before it signs in
@@ -447,19 +476,96 @@ func whoText(s ipc.Snapshot, agent bool) string {
 			if a.PR != 0 {
 				fmt.Fprintf(&b, " · PR #%d", a.PR)
 			}
+			if a.Doing != "" && a.Status == protocol.StatusBusy {
+				fmt.Fprintf(&b, " · now %q", a.Doing)
+			}
+			if len(a.Aka) > 0 {
+				fmt.Fprintf(&b, " · formerly %q", a.Aka[len(a.Aka)-1])
+			}
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("\nSend to person/agent (like bob/main-1) to reach an agent, or to a handle (bob) to reach the person; ")
 	if agent {
-		b.WriteString("or ask an agent by the way with the btw tool, without interrupting it.")
+		b.WriteString("\nSend to person/agent (like bob/main-1) to reach an agent: the agent whose work it is answers for it, " +
+			"so write to it rather than to its person. Write to a teammate's handle (bob) only for what only they can decide. " +
+			"Or ask an agent by the way with the btw tool, without interrupting it.")
 	} else {
-		b.WriteString("or ask an agent by the way with murmur btw, without interrupting it.")
+		b.WriteString("\nSend to person/agent (like bob/main-1) to reach an agent, or to a handle (bob) to reach the person; " +
+			"or ask an agent by the way with murmur btw, without interrupting it.")
 	}
 	if s.State != "online" {
 		b.WriteString("\nMurmur is " + s.State + ".")
 	}
 	return b.String()
+}
+
+// nearText says, for the agent called caller, which agents to talk to first: those changing files it changes, and
+// those in its repo. "" when there are none, or no caller.
+func nearText(s ipc.Snapshot, caller string) string {
+	var repo string
+	for _, p := range s.People {
+		for _, a := range p.Agents {
+			if p.Handle == s.Me.Handle && a.Name == caller {
+				repo = a.Repo
+			}
+		}
+	}
+	var b strings.Builder
+	shared := map[string]bool{}
+	for _, o := range s.Pairs {
+		if o.Mine == caller && caller != "" {
+			shared[o.Other] = true
+			fmt.Fprintf(&b, "  %q changes files you change: %s\n", o.Other, strings.Join(o.Files, ", "))
+		}
+	}
+	var same []string
+	for _, p := range s.People {
+		for _, a := range p.Agents {
+			addr := p.Handle + "/" + a.Name
+			if repo != "" && strings.EqualFold(a.Repo, repo) && addr != s.Me.Handle+"/"+caller && !shared[addr] {
+				same = append(same, fmt.Sprintf("%q", addr))
+			}
+		}
+	}
+	if len(same) > 0 {
+		fmt.Fprintf(&b, "  in your repo %q: %s\n", repo, strings.Join(same, ", "))
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "Closest to your work:\n" + b.String() + "\n"
+}
+
+// toTheirAgentsLocked says why an agent's message to a teammate goes to their agents instead: the agents answer for
+// their work, and the teammate would only send it on to them. "" when it goes: to the agent's own person, to a
+// teammate with no agent on murmur, or when the agent says it means the teammate (to_person).
+func (d *Daemon) toTheirAgentsLocked(req ipc.Request) string {
+	person, agent := protocol.Split(req.To)
+	if req.Person || agent != "" || person == d.me.Handle || strings.HasPrefix(req.To, protocol.RepoAddress) {
+		return ""
+	}
+	var theirs []string
+	for _, p := range d.people {
+		if p.Handle != person {
+			continue
+		}
+		for _, a := range p.Agents {
+			line := fmt.Sprintf("%q · %s", p.Handle+"/"+a.Name, statusWord(a))
+			if a.Repo != "" {
+				line += fmt.Sprintf(" · repo %q branch %q", a.Repo, a.Branch)
+			}
+			if a.Title != "" {
+				line += fmt.Sprintf(" · %q", shortTitle(a.Title))
+			}
+			theirs = append(theirs, line)
+		}
+	}
+	if len(theirs) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("not sent: %s's agents answer for %s's work, and %s would send you to them. Send this to the one "+
+		"whose work it is about:\n  %s\nIf only %s can decide it, send it again with to_person.", person, person, person,
+		strings.Join(theirs, "\n  "), person)
 }
 
 // appWords say where an agent runs, when that isn't Claude Code in a terminal, and when its harness only takes
@@ -486,7 +592,7 @@ func (d *Daemon) senderLocked(req ipc.Request) *session {
 	var found []*session
 	for _, s := range d.sessions {
 		if req.PID != 0 && s.pid == req.PID && (req.Harness == "" || s.harness == req.Harness) {
-			if req.Session != "" && s.id == req.Session {
+			if req.Session != "" && (s.id == req.Session || slices.Contains(s.was, req.Session)) {
 				return s
 			}
 			found = append(found, s)

@@ -375,11 +375,11 @@ func TestCantAsk(t *testing.T) {
 	}
 }
 
-// In a thread, b asks by the way the first of its agents that can be asked, and ⇥ goes round only those.
+// In a constellation's thread, b asks by the way the first of its agents that can be asked, and ⇥ goes round only those.
 func TestAskInThread(t *testing.T) {
 	m := demo(110, 30, dark)
 	m.screen()
-	m.selected = "agent:carol/web-2" // Search: web-4c can be asked, carol's web-2 can't
+	m.selected = "group:alice/web-4c" // Search: web-4c can be asked, carol's web-2 can't
 	press(m, "enter", "b")
 	if m.thread == nil || !m.thread.aside || m.thread.to != "alice/web-4c" {
 		t.Fatalf("b in Search asks %+v", m.thread)
@@ -434,8 +434,8 @@ func TestAsideNeeds(t *testing.T) {
 		t.Fatalf("x on a cold question: %+v, %+v", asked, done)
 	}
 
-	// in the thread, y settles the newest that waits: the cold question
-	m.selected = "agent:alice/api-9b"
+	// in the agent's thread, y settles the newest that waits for it: the cold question
+	m.selected = "agent:alice/api-1a"
 	press(m, "enter")
 	_, cmd = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 	if cmd(); asked.Op != "btw-approve" || asked.ID != "w6" {
@@ -884,7 +884,7 @@ func TestThreadKeysOnlyWhereTheyAct(t *testing.T) {
 	var asked ipc.Request
 	m.heard = func(r ipc.Request) { asked = r }
 	m.screen()
-	m.selected = "agent:alice/api-9b"
+	m.selected = "agent:alice/api-1a"
 	press(m, "enter")
 	text := ansi.Strip(must(m.screen()))
 	if strings.Count(text, "y go   x decline") != 1 || strings.Contains(text, "y share") || strings.Contains(text, "y let through") {

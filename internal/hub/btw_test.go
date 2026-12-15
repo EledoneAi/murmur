@@ -64,7 +64,7 @@ func runs(t *testing.T, h *Hub, handle, agent string) {
 	eventually(t, handle+"/"+agent+" never ran", func() bool {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		x := h.hostLocked(handle, agent)
+		x, _ := h.hostLocked(handle, agent)
 		return x != nil && x.online
 	})
 }
@@ -626,7 +626,8 @@ func TestBtwFinalLost(t *testing.T) {
 	eventually(t, "b1 still runs", func() bool {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		return h.hostLocked("bob", "b1") == nil
+		x, _ := h.hostLocked("bob", "b1")
+		return x == nil
 	})
 	alice = carrier(t, url, "tok-alice")
 	alice.send(protocol.Frame{T: protocol.FrameBtw, Btw: &protocol.Btw{ID: "q1", To: "bob/b1", Question: "what are you stuck on?", Again: true}})

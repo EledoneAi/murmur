@@ -86,7 +86,7 @@ func TestEveryAddressGetsOneAnswer(t *testing.T) {
 		{"bob/b1", held, ""},
 		{"Bob / b1 ", held, ""},
 		{"carol/c1", refused, "carol/c1 is not running"},
-		{"bob/B1", refused, "is not running"},
+		{"bob/B1", held, ""}, // an address is matched as protocol.NameKey writes it
 		{"bob/b1/x", refused, "is not running"},
 		{"bob/" + strings.Repeat("b", 81), refused, "is not running"},
 		{"nobody", refused, `nobody called "nobody"`},

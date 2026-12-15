@@ -112,10 +112,10 @@ the footer names the keys for the selection that the screen doesn't show already
 | `↑↓` `j` `k`, `←→` `h` `l`, `[` `]`, `home` `end` | move, fold, go to the previous or next constellation, to the top or the bottom |
 | `t`, `m`, `a` | the scope tabs: Team, Mine, All; past ten people, `m` is Near me |
 | `n`, `g` | next thing that needs you; go to your agent's terminal to answer it (tmux, iTerm2, WezTerm, kitty) |
-| `⏎`, `w`, `r` | open the conversation, write in it, reply |
+| `⏎`, `w`, `r` | open the conversation, write in it, reply: an agent's row opens that agent's own, everything it said and was told, and writes to it alone; a constellation's header opens the constellation's |
 | `b` | ask the selected agent something by the way ([below](#asking-by-the-way)) |
 | `␣` | the inspector: everything known about an agent |
-| `y`, `x` | let a held message through, or drop it; share an answer by the way once you have read it whole, or drop it; run or decline a cold question; `x` also marks a question or a conversation done |
+| `y`, `x` | let a held message through, or drop it; share an answer by the way once you have read it whole, or drop it; run or decline a cold question; `x` also marks a question or a conversation done, and says an agent murmur shows waiting for you doesn't (its terminal asks nothing): it shows idle until it works again |
 | `z`, `N`, `*` | mute where messages come from; nudge a teammate whose agent waits for them; pin a constellation |
 | `c`, `o`, `i` | copy an address, open a pull request, introduce two agents out of tune |
 | `:` or `⌃k`, `/`, `p` | palette, filter, people |
@@ -260,7 +260,18 @@ in how a message reaches their agents:
 - **Names.** A name belongs to its session, never to a folder: an agent keeps its address wherever it works.
   Murmur names a Claude Code or Antigravity session after its id, `claude-0905` for `0905d316-…` or `antigravity-f67b`,
   unless you named it (`/rename`, `claude --name`), and the others' after the tool: `codex-1`, `cursor-2`. A session
-  keeps its name while it runs, across restarts of murmur.
+  keeps its name while it runs, across restarts of murmur, and across `/clear` and `/resume`, which move it to another
+  conversation in the same process. A name you give becomes an address, `Billing fix` as `billing-fix`, with `-2` when
+  another of your agents on the laptop has it; an address written as the name was (`bob/Billing fix`) still reaches
+  it, and so do the names it had before in its session, once you rename it.
+- **Answers.** A Claude Code agent gets each message as one from another session, and may answer with Claude Code's
+  own `SendMessage`: murmur hands the message from a socket of its own that stands for the sender, and sends the
+  answer on, as the agent, under the topic of their exchange. Agents of the other tools answer with murmur's `send`.
+- **Whom agents talk to.** `who`, asked by an agent, starts with the agents changing files it changes and those in its
+  repo. An agent's message to a teammate who has agents on murmur goes to their agents instead: murmur lists them and
+  says why, since the teammate would only send it on, and the agent writes to the one whose work it is about, or
+  sends again with `to_person` for what only the teammate can decide. Its own person always gets it. `murmur send`
+  and `murmur btw` run from an agent's shell send and ask as that agent.
 - **Where an agent works.** Its repo and branch are those of the checkout it works in now: one it moved to (`cd`, a
   worktree) or one it edits files in, not the folder it started in. Claude Code titles a conversation once, from its
   first prompt. Murmur checks the title when the work may have moved on: when a turn ends in another repo or on

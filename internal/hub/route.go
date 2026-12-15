@@ -116,7 +116,10 @@ func (h *Hub) send(s sender, m protocol.Msg) {
 	}
 	var host *holder
 	if toAgent != "" {
-		host = h.hostLocked(u.Handle, toAgent)
+		var name string
+		if host, name = h.hostLocked(u.Handle, toAgent); host != nil { // the agent's name now, which its laptop knows it by
+			toAgent, m.To = name, u.Handle+"/"+name
+		}
 	}
 	// two agents are counted as a pair only when the recipient exists, so made-up names can't fill the hub's memory
 	if why := h.limitLocked(from, m.To, host != nil); why != "" {
@@ -236,21 +239,33 @@ func (h *Hub) keepLocked(s sender, m protocol.Msg, email, dev string, ttl time.D
 	}()
 }
 
-// hostLocked finds the laptop running an agent: one that is online first, else one reconnecting. When two of its
-// person's laptops run an agent of that name, it is the one the roster lists.
-func (h *Hub) hostLocked(handle, agent string) *holder {
-	var host *holder
-	var its protocol.Agent
-	for x := range h.holdersOfLocked(handle) {
-		i := slices.IndexFunc(x.agents, func(a protocol.Agent) bool { return a.Name == agent })
-		if i < 0 || (!x.online && !h.allowedLocked(x.dev)) { // a laptop revoked since never comes back for it
-			continue
+// hostLocked finds the laptop running an agent, and the agent's name: one that is online first, else one
+// reconnecting. When two of its person's laptops run an agent of that name, it is the one the roster lists. An
+// address finds the agent named so, else the one whose name it is as an address (protocol.NameKey: "Gestion des
+// quantités" for gestion-des-quantites), else the one that had it as a name before in its session.
+func (h *Hub) hostLocked(handle, agent string) (*holder, string) {
+	key := protocol.NameKey(agent)
+	for _, match := range []func(a protocol.Agent) bool{
+		func(a protocol.Agent) bool { return a.Name == agent },
+		func(a protocol.Agent) bool { return key != "" && protocol.NameKey(a.Name) == key },
+		func(a protocol.Agent) bool { return key != "" && slices.Contains(a.Aka, key) },
+	} {
+		var host *holder
+		var its protocol.Agent
+		for x := range h.holdersOfLocked(handle) {
+			i := slices.IndexFunc(x.agents, match)
+			if i < 0 || (!x.online && !h.allowedLocked(x.dev)) { // a laptop revoked since never comes back for it
+				continue
+			}
+			if host == nil || sooner(x.agents[i], x, its, *host) {
+				host, its = &x, x.agents[i]
+			}
 		}
-		if host == nil || sooner(x.agents[i], x, its, *host) {
-			host, its = &x, x.agents[i]
+		if host != nil {
+			return host, its.Name
 		}
 	}
-	return host
+	return nil, ""
 }
 
 // sooner says whether agent a, on laptop x, goes before agent b, on laptop y, of the same person and name: the one

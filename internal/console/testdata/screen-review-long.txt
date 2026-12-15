@@ -1,5 +1,5 @@
  ╭─┬─╮                                                                              
- ● ● ●  murmur   Team › Billing                seen only by the people on each end  
+ ● ● ●  murmur   Team › alice/api-9b           seen only by the people on each end  
                                                                                     
  14:30  C carol ↝ A api-9b  by the way        53k tokens read  answer held for you  
           Does rerun.go still call the old certifier?                               

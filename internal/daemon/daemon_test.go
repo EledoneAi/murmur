@@ -266,9 +266,51 @@ func TestNamedAfterTheSession(t *testing.T) {
 	if got := nameOf("0905d316-e3c1-41cf"); got != "claude-0905d3" {
 		t.Fatalf("renamed %q", got)
 	}
-	write("0905d316-e3c1-41cf", "billing fix", "")
-	if got := nameOf("0905d316-e3c1-41cf"); got != "billing fix" {
+	write("0905d316-e3c1-41cf", "Billing fix", "")
+	if got := nameOf("0905d316-e3c1-41cf"); got != "billing-fix" {
 		t.Fatalf("its person's name became %q", got)
+	}
+	write("0905d316-e3c1-41cf", "Billing fix, v2", "")
+	if got := nameOf("0905d316-e3c1-41cf"); got != "billing-fix-v2" || !slices.Equal(d.sessions["claude/0905d316-e3c1-41cf"].aka, []string{"claude-0905d3", "billing-fix"}) {
+		t.Fatalf("renamed %q, aka %v", got, d.sessions["claude/0905d316-e3c1-41cf"].aka)
+	}
+}
+
+// /clear moves a process to another conversation: it stays the same agent, under the same name, and the id its MCP
+// server knows it by still names it. A daemon that starts after the /clear names it after the process's first
+// conversation, as Claude Code records it.
+func TestClearKeepsTheAgent(t *testing.T) {
+	ccDir := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", ccDir)
+	_ = os.MkdirAll(filepath.Join(ccDir, "sessions"), 0o700)
+	pid := os.Getpid()
+	write := func(entry string) {
+		if err := os.WriteFile(filepath.Join(ccDir, "sessions", fmt.Sprintf("%d.json", pid)), []byte(entry), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh := func() *Daemon {
+		return &Daemon{sessions: map[string]*session{}, hints: map[string]string{}, watched: map[string]string{}, held: map[string][]heldMsg{},
+			kick: make(chan struct{}, 1)}
+	}
+	d := fresh()
+	write(fmt.Sprintf(`{"pid":%d,"sessionId":"aaaa1111-0000","cwd":%q,"name":"x","nameSource":"auto","status":"idle","procStart":"1"}`, pid, t.TempDir()))
+	d.scan(claude.Name, claude.Claude{})
+	cleared := fmt.Sprintf(`{"pid":%d,"sessionId":"bbbb2222-0000","cwd":%q,"name":"y","nameSource":"auto","status":"idle","procStart":"1",
+		"formerNames":[{"name":"x","sessionId":"aaaa1111-0000"}]}`, pid, t.TempDir())
+	write(cleared)
+	d.scan(claude.Name, claude.Claude{})
+	d.mu.Lock()
+	s, sender := d.sessions["claude/bbbb2222-0000"], d.senderLocked(ipc.Request{Harness: claude.Name, PID: pid, Session: "aaaa1111-0000"})
+	d.mu.Unlock()
+	if len(d.sessions) != 1 || s == nil || s.name != "claude-aaaa" || sender != s {
+		t.Fatalf("after /clear: %d sessions, %+v, the MCP server's session is %+v", len(d.sessions), s, sender)
+	}
+	d = fresh()
+	write(cleared)
+	d.scan(claude.Name, claude.Claude{})
+	if s := d.sessions["claude/bbbb2222-0000"]; s == nil || s.name != "claude-aaaa" {
+		t.Fatalf("a daemon that started since named it %+v", s)
 	}
 }
 

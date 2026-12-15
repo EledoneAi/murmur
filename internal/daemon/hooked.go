@@ -114,7 +114,7 @@ func (d *Daemon) hookedLocked(ev harness.Event) {
 		d.statusLocked(s, status, time.Now().UnixMilli())
 	}
 	if ev.Needs != "" && (ev.Kind == harness.Needs || ev.Kind == harness.BeforeTool) {
-		s.needs = ev.Needs
+		s.needs, s.dismissed = ev.Needs, false
 	}
 	if fresh || changed || moved {
 		d.gitLocked(s)

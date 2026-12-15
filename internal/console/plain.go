@@ -331,8 +331,11 @@ func command(s ipc.Snapshot, line string, now time.Time, call func(ipc.Request) 
 		return do(ipc.Request{Op: "btw", ID: protocol.RandomHex(8), To: to, Text: text}, "Asked "+to+" by the way; the answer comes here."), false
 	case "done":
 		n, ok := nth(rest)
-		if !ok || n.kind == needApprove || n.kind == needHeld || n.kind == needAsideHeld || n.kind == needAsideCold {
-			return "Say the number of a question or a failed message, from needs.", false
+		if ok && n.kind == needApprove { // murmur thinks it waits for you, and it doesn't
+			return do(ipc.Request{Op: "dismiss", To: n.who}, agentName(n.who)+" shows idle until it works again."), false
+		}
+		if !ok || n.kind == needHeld || n.kind == needAsideHeld || n.kind == needAsideCold {
+			return "Say the number of a question, a failed message or an agent that doesn't wait for you, from needs.", false
 		}
 		return do(ipc.Request{Op: "done", ID: n.msg.ID}, "Marked done."), false
 	case "reply":

@@ -133,6 +133,9 @@ func (h *Hub) askLocked(l *link, b *protocol.Btw, agent string, id, again bool) 
 	if u == nil || u.Disabled {
 		return fmt.Sprintf("nobody called %q is on murmur; `who` lists the team", person), true
 	}
+	if _, name := h.hostLocked(u.Handle, asked); name != "" { // its name now: an address may be a former name
+		asked = name
+	}
 	b.To = u.Handle + "/" + asked
 	if b.To == b.From {
 		return "an agent can't ask itself by the way", true
@@ -156,7 +159,7 @@ func (h *Hub) askLocked(l *link, b *protocol.Btw, agent string, id, again bool) 
 		h.log.Debug("question by the way sent again", "id", b.ID, "from", b.From, "to", b.To)
 		return "", false
 	}
-	host := h.hostLocked(u.Handle, asked)
+	host, _ := h.hostLocked(u.Handle, asked)
 	again = again && h.againLocked(protocol.PersonOf(b.From))
 	switch {
 	case host == nil && again:

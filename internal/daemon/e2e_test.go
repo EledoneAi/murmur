@@ -447,7 +447,7 @@ func TestE2EAgentDetailsReachTheTeam(t *testing.T) {
 func whoOf(d *Daemon) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return whoText(d.snapshotLocked(), true)
+	return whoText(d.snapshotLocked(), true, "")
 }
 
 func (d *Daemon) pidOfAgent(name string) int {

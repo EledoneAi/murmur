@@ -20,7 +20,7 @@
  Not in touch      │   let a held message through, or drop it                         y x │  × 1 out of tune
         ● A infra-3│   share an answer by the way once you read it whole, or drop it  y x │   ··▪›··▪››··›
         ● A notes  │   let a cold question by the way run, or decline it              y x │   ···▪··▪∿···▪
-        ○ A api-2f │   mark a question or a failed message done                         x │   idle 40m
+        ○ A api-2f │   mark a question or failed message done; an agent not waiting     x │   idle 40m
         ● D ingest-│   introduce two agents that are out of tune                        i │   ››››·›››››››
         ○ D infra-1│   open the pull request                                            o │   idle 1h
             × main.│   copy the address                                                 c │
@@ -29,4 +29,4 @@
                    │   pin a constellation to the top                                   * │
                    │                                                                      │
                    │ type to search   esc close                                           │
- g terminal  ⏎ thre╰──────────────────────────────────────────────────────────────────────╯           ? keys
+ g terminal  x not ╰──────────────────────────────────────────────────────────────────────╯           ? keys

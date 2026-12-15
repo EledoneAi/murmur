@@ -61,6 +61,21 @@ type Pusher interface {
 	Push(s Session, text string) error
 }
 
+// Replier is a Pusher whose sessions answer a message with the harness's own tool for messages between sessions
+// (Claude Code's SendMessage): it hands the message as one from the socket replyTo, which stands for the sender from.
+type Replier interface {
+	PushFrom(s Session, text, from, replyTo string) error
+}
+
+// Unwrap is the text of a message a Replier's session answered with, without the envelope its harness wrapped it in.
+func Unwrap(text string) string {
+	text = strings.TrimSpace(text)
+	if first, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(first, "<cross-session-message") {
+		text = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "</cross-session-message>"))
+	}
+	return text
+}
+
 // Waker is a harness whose session murmur can start a turn in while it waits for its person. Antigravity starts one
 // when a tool its agent left running in the background ends: murmur's wait, which the daemon asks the agent to call at
 // the end of a turn and lets go when a message comes. The messages themselves still leave with its hooks' answers,
@@ -193,6 +208,7 @@ type StartChecker interface {
 type Session struct {
 	Harness    string
 	ID         string
+	First      string // the id of the first conversation its process had, when the harness records it: /clear moves it on
 	PID        int
 	Started    string
 	Name       string // the harness's name for it; the daemon names the sessions of harnesses that don't

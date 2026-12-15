@@ -375,10 +375,10 @@ func TestWhoHintsAtBtw(t *testing.T) {
 		req  ipc.Request
 		want string
 	}{
-		{ipc.Request{Op: "who"}, "or ask an agent by the way with murmur btw, without interrupting it."},
-		{ipc.Request{Op: "who", Harness: "claude", Session: "s1"}, "or ask an agent by the way with the btw tool, without interrupting it."},
+		{ipc.Request{Op: "who"}, "to a handle (bob) to reach the person; or ask an agent by the way with murmur btw, without interrupting it."},
+		{ipc.Request{Op: "who", Harness: "claude", Session: "s1"}, "only for what only they can decide. Or ask an agent by the way with the btw tool, without interrupting it."},
 	} {
-		if r := call(d, c.req); !r.OK || !strings.Contains(r.Text, "to a handle (bob) to reach the person; "+c.want) {
+		if r := call(d, c.req); !r.OK || !strings.Contains(r.Text, c.want) {
 			t.Errorf("%+v: %+v", c.req, r)
 		}
 	}
