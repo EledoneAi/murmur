@@ -1,0 +1,5 @@
+overrides:
+  # svgo, which Astro brings, has no release on a fixed css-what and domutils (GHSA-2xp8-p559-r942, GHSA-67qx-9g9r-35qr).
+  # Drop both lines once it does.
+  svgo>css-select: ^7.0.0
+  svgo>css-what: ^8.1.0
