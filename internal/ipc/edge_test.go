@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/release"
 )
 
 // A daemon running a pre-release is older than its release: upgrading from 1.3.0-rc.1 to 1.3.0 replaces it, and a

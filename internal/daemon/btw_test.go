@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/harness/claude"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness/claude"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )

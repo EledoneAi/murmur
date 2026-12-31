@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // What the plugin sends murmur's hooks: an edit names its file, the session its socket and process.

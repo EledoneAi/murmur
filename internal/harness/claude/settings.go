@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // Setup touches three things outside ~/.murmur, and uninstall removes exactly those:

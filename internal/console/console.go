@@ -18,11 +18,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
-	"github.com/EledoneAi/murmur/v2/internal/update"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/update"
 	"github.com/charmbracelet/x/ansi"
 )
 

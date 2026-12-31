@@ -3,7 +3,7 @@ package harness
 import (
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // murmur's send and btw count as messages under every harness's name for them: Claude Code's and Codex's, Gemini

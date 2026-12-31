@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/store"
+	"github.com/EledoneAi/murmur/v3/internal/store"
 )
 
 // The web side is small on purpose: sign in, connect a laptop, see and revoke your laptops, and the admin panel, where

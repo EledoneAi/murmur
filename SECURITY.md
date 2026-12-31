@@ -11,7 +11,7 @@ answer within a week, keep you told of progress, and credit you in the advisory 
 
 ## Supported versions
 
-Murmur is before 1.0. Only the latest release gets security fixes. Self-hosted hubs get a fix by deploying
+Only the latest release gets security fixes. Self-hosted hubs get a fix by deploying
 the release that carries it; laptops then follow their hub as its admins' update policy says, except those
 installed with Homebrew or Nix, or set to `murmur updates ask` or `off`, which their people update. Admins can
 refuse older laptops by raising the oldest version the hub accepts.

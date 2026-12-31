@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // tell shows this person a desktop notification about message m: who it is from and its first line.

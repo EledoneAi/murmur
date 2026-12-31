@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // At the end of a turn murmur asks an Antigravity agent to call its wait, which runs in the background: not for a

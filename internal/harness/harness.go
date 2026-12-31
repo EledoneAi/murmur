@@ -19,8 +19,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
 )
 
 // Harness is one AI coding tool.

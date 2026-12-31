@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // Harnesses name their tools differently, and none of the names collide: Claude Code's Edit, Codex's apply_patch,

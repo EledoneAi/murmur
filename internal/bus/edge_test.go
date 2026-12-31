@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/bus"
+	"github.com/EledoneAi/murmur/v3/internal/bus"
 )
 
 // A hub that reads its bus slowly holds up publishers only as long as their context allows, and closing the bus

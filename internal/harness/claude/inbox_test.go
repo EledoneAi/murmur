@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // A teammate's message that holds a line like a message of murmur's reaches a session with that line set apart, so

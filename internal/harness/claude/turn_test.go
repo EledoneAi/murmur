@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // The lines of a conversation as Claude Code 2.1 writes them, for where the turn stands: a user line's type comes

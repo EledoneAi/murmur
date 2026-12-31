@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // The plugin names the binary in a JavaScript string: a path with quotes, backslashes, a line end, JavaScript's line
