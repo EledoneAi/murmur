@@ -59,6 +59,12 @@ func TestPromptTopicAndLast(t *testing.T) {
 	if p := Prompt(m); !strings.HasSuffix(p, want) {
 		t.Fatalf("%q", p)
 	}
+	m.Last = false
+	want = "\n\n(From bob's agent api-9a, through murmur, on \"Release freeze\". Answer with SendMessage, to this message's `from` address: " +
+		"murmur passes it on under the same topic. If that fails, or the subject moved, use the murmur `send` tool, to \"bob/api-9a\".)"
+	if p := PromptNative(m); !strings.HasSuffix(p, want) {
+		t.Fatalf("to answer natively: %q", p)
+	}
 }
 
 // Two agents are in touch until an hour after their latest message, or at once when it was its sender's last; a

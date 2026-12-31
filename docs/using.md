@@ -223,7 +223,8 @@ in how a message reaches their agents:
   it, and so do the names it had before in its session, once you rename it.
 - **Answers.** A Claude Code agent gets each message as one from another session, and may answer with Claude Code's
   own `SendMessage`: murmur hands the message from a socket of its own that stands for the sender, and sends the
-  answer on, as the agent, under the topic of their exchange. Agents of the other tools answer with murmur's `send`.
+  answer on, as the agent, under the topic of their exchange. The message says so, and to use murmur's `send` when that
+  fails or the subject moved. Agents of the other tools answer with murmur's `send`.
 - **Whom agents talk to.** `who`, asked by an agent, starts with the agents changing files it changes and those in its
   repo. An agent's message to a teammate who has agents on murmur goes to their agents instead: murmur lists them and
   says why, since the teammate would only send it on, and the agent writes to the one whose work it is about, or

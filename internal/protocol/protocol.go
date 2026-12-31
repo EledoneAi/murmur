@@ -333,7 +333,13 @@ const LateBtw = "bw-"
 
 // Prompt is the text a Claude Code session receives. The first line is what its person sees in the preview,
 // so it names the sender and starts the message.
-func Prompt(m Msg) string {
+func Prompt(m Msg) string { return prompt(m, false) }
+
+// PromptNative is Prompt for a message a Claude Code session can answer with its own SendMessage, to the address its
+// envelope gives. SendMessage says nothing of topics, and fails once murmur restarted: send stays for those.
+func PromptNative(m Msg) string { return prompt(m, true) }
+
+func prompt(m Msg, native bool) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(m.Text), "\n")
 	var b strings.Builder
 	if m.From == System {
@@ -359,9 +365,18 @@ func Prompt(m Msg) string {
 		} else {
 			b.WriteString(". Answer")
 		}
-		fmt.Fprintf(&b, " with the murmur `send` tool, to %q", m.From)
-		if m.Topic != "" {
-			fmt.Fprintf(&b, ", topic %q unless the subject moved", m.Topic)
+		switch {
+		case native:
+			b.WriteString(" with SendMessage, to this message's `from` address: murmur passes it on")
+			if m.Topic != "" {
+				b.WriteString(" under the same topic")
+			}
+			fmt.Fprintf(&b, ". If that fails, or the subject moved, use the murmur `send` tool, to %q", m.From)
+		default:
+			fmt.Fprintf(&b, " with the murmur `send` tool, to %q", m.From)
+			if m.Topic != "" {
+				fmt.Fprintf(&b, ", topic %q unless the subject moved", m.Topic)
+			}
 		}
 		b.WriteString(".)")
 	}
