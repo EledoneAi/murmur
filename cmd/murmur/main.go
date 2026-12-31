@@ -33,7 +33,7 @@ const usage = `murmur: your team's coding agents, in one console.
   murmur solo           use murmur on your own, with no team and no hub to run: the agents on this laptop see
                         and message each other, whatever coding tool each runs in; join moves it to a team
   murmur who            list people and their agents
-  murmur send TO TEXT   message an agent (bob/main-1), a person (bob), or every agent in a repo (repo:acme/api)
+  murmur send TO TEXT   message an agent (bob/main-1) or a person (bob)
   murmur btw AGENT QUESTION
                         ask an agent (bob/main-1, or your own main-1) something by the way: a copy of its
                         conversation answers, and the agent never sees the question

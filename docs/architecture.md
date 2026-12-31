@@ -36,7 +36,7 @@ Murmur links a team's coding agents: Claude Code, Codex, Grok Build (formerly Cu
 | `internal/mcp` | The stdio MCP server agents use (`who`, `send`, `btw`), and the same tools for OpenCode's plugin (`murmur tool`) |
 | `internal/console` | The terminal console on Bubble Tea v2: the board built from a snapshot (`board.go`), its signs (`vocab.go`), the links' gutter, the inspector, thread, sheets, motion, and the plain mode |
 | `internal/setup` | `init`, `doctor`, `uninstall`, laptop sign-in |
-| `internal/hub` | The hub: presence across instances (`presence.go`), connections (`links.go`), routing and limits (`route.go`), overlaps, settings, background jobs, and its web side: sign-in and dev login (`signin.go`), the JSON the pages ask for (`/api/...`, the admin panel's under `/api/admin`), the team page's stream, downloads, and the pages themselves, which `web/` builds into `webdist/` and the binary embeds |
+| `internal/hub` | The hub: presence across instances (`presence.go`), connections (`links.go`), routing and limits (`route.go`), overlaps, settings, background jobs, and its web side: sign-in and dev login (`signin.go`), the JSON the pages ask for (`/api/...`, the admin panel's under `/api/admin`), downloads, and the pages themselves, which `web/` builds into `webdist/` and the binary embeds |
 | `internal/auth` | Identity providers: generic OIDC (Microsoft Entra, Okta, Keycloak, Authentik, GitLab…), Google (OIDC with the `hd` hint) and GitHub OAuth |
 | `internal/store` | Durable state behind one interface: `memory`, `sqlite`, `postgres`, `firestore`, plus `storetest` (contract tests) |
 | `internal/bus` | Events between hub instances: `local`, `postgres` (LISTEN/NOTIFY), `redis` |
@@ -52,14 +52,12 @@ Only `cmd/` builds binaries. The other Go packages are `internal/`, so nothing o
   - messages kept for someone offline
   - one-time sign-in codes
   - admin settings
-  - announcements to repos, while they are up
   - the admin event log: the newest 10,000 events, none older than 90 days, never message text
   - the newest release the release check found
   - the job lease
 - **Live state** is in memory:
   - the WebSocket links an instance holds
   - the roster, rebuilt from presence events; overlaps are read from it when a laptop checks files or a roster goes out
-  - the team pages open on the instance, each streaming the roster
   - rate-limit windows
 
 Mutes are not on the hub: each laptop keeps its own. Neither are questions by the way: the hub passes each question and its answers on, and keeps none of them in the store. Its logs say who asked which agent, never what was asked or answered.
@@ -72,16 +70,14 @@ A restart loses nothing that matters: laptops reconnect, say hello again and res
   - **presence:** a laptop's agents; **alive:** the laptops an instance still holds; **sync:** a new instance asks
     the others for theirs
   - **frame:** a frame for one laptop or for every laptop of one person, held by another instance
-  - **changed:** a person, laptop, setting or announcement changed in the store, so reload it
-  - **answer:** the answer to a message sent from the team page, for the instance where the page waits
-  - **btw:** an answer by the way that reached an instance which doesn't know its question, or passed its final answer on already, for the instance where it was asked. Only a hub with other instances publishes one, and it takes at most 60 such answers a minute from one laptop
+  - **changed:** a person, laptop or setting changed in the store, so reload it
 - With one instance the bus is in memory, and the code path is the same.
 - Postgres's `NOTIFY` takes less than 8000 bytes. The Postgres bus puts a larger event (a long message, question or answer) in its table, `murmur_bus`, notifies its row's id, and deletes rows once they are five minutes old. Redis keeps nothing.
 - Each instance says which laptops it holds every 10 s. A laptop no instance has named for 35 s is offline, which covers instances that die without saying goodbye.
 - Background jobs run every 30 s on whichever instance holds the job lease in the store: expiring kept messages, the release check (once a day) and nothing else. Holding the lease is the only form of leadership. The hub schedules nothing on laptops: each one checks its own setup every `check_hours` and reports it.
 Ceilings, on purpose:
 - Every instance sees every event. A team is a few hundred laptops at most, so that's fine. Partition by person if teams ever get much bigger.
-- Every laptop gets the whole team in each roster, so rosters cost the team's size times its laptops. An instance encodes each roster once and hands out at most 128 MB of them a second, in turn: laptops that just said hello first and at twice that, the team pages as one more laptop. A laptop that gets a message gets the roster that has its sender as it was first. The consoles of a big, busy team catch up every few seconds, and its messages keep their speed. Rosters that carry only who changed would lift this ceiling; they need a new protocol.
+- Every laptop gets the whole team in each roster, so rosters cost the team's size times its laptops. An instance encodes each roster once and hands out at most 128 MB of them a second, in turn: laptops that just said hello first and at twice that. A laptop that gets a message gets the roster that has its sender as it was first. The consoles of a big, busy team catch up every few seconds, and its messages keep their speed. Rosters that carry only who changed would lift this ceiling; they need a new protocol.
 - Loop limits between two agents, which count their messages and questions by the way, are counted per instance. Agents connected to different instances can exchange up to twice the limit before it trips. So are the questions a person asks by the way in an hour: a person whose laptops are connected to different instances can ask up to the limit on each.
 
 ### Configuration

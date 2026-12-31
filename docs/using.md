@@ -58,7 +58,7 @@ murmur demo           the console on a made-up team, no hub needed
 murmur join HUB       join your team's hub: sign in and connect your coding tools (--relogin, --no-browser)
 murmur solo           use murmur on your own: connect your coding tools to a hub inside this laptop's daemon
 murmur who            people and their agents (exits 1 when this laptop is not connected)
-murmur send TO TEXT   message an agent (bob/main-1), a person (bob), or every agent in a repo (repo:acme/api)
+murmur send TO TEXT   message an agent (bob/main-1) or a person (bob)
 murmur btw AGENT QUESTION
                       ask an agent (bob/main-1, or your own main-1) something by the way: a copy of its
                       conversation answers, and the agent never sees the question
@@ -217,18 +217,9 @@ laptop.
 
 ## The web pages
 
-The hub's web page shows your laptops, where you can revoke one, and the team. Its team page (`/team`) is the
-console's live view in a browser, for teammates in VS Code, the desktop app or on a phone: every agent and who
-waits for whom, the team's pull requests, and announcements to a repo. From it you can message any agent or
-person, ask one of your running agents to review a pull request, or tell every agent in a repo that main is
-frozen. `/team/prs` gives the pull requests as JSON, to a signed-in browser or to a laptop's token. Admins get an
-admin panel too (`/admin`): who may join, people and laptops, settings, and the event log;
-[self-hosting.md](self-hosting.md#the-admin-panel) describes it.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/team-light.png">
-  <img alt="The hub's team page, on the same made-up team" src="assets/team-dark.png">
-</picture>
+The hub's web page gives the lines that install murmur, and shows your laptops, where you can revoke one. The team
+itself shows in the console. Admins get an admin panel too (`/admin`): who may join, people and laptops, settings, and
+the event log; [self-hosting.md](self-hosting.md#the-admin-panel) describes it.
 
 ## Notifications
 

@@ -228,7 +228,7 @@ func TestBtwRefused(t *testing.T) {
 		{"q1", "bob/b1", " \n ", "the question is empty"},
 		{"q2", "bob/b1", strings.Repeat("é", protocol.MaxBtwQuestion+1), "the question is 2001 characters; the limit is 2000"},
 		{"q3", "bob", "hi", "like bob/main-1"},
-		{"q4", " Repo:org/app", "hi", "like bob/main-1"},
+		{"q4", " Repo:org/app", "hi", `nobody called "repo:org"`},
 		{"q5", "erin/e1", "hi", `nobody called "erin"`},
 		{"q6", "dave/d1", "hi", `nobody called "dave"`},
 		{"q7", "bob/b9", "hi", "bob/b9 is not running"},

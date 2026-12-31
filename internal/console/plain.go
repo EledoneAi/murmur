@@ -235,7 +235,7 @@ const plainHelp = `Commands:
                          or drop it, or let a cold one run or decline it
   reply N TEXT           answer need N
   done N                 mark question N done
-  send TO TEXT           message an agent (bob/main-1), a person (bob) or a repo (repo:acme/api)
+  send TO TEXT           message an agent (bob/main-1) or a person (bob)
   btw AGENT QUESTION     ask an agent (bob/main-1, or one of yours by its name) by the way: a copy of its
                          conversation answers, and the agent never sees the question
   mute WHO [1h|24h]      hold messages from WHO for a while, or until you unmute

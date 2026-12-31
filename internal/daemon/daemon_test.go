@@ -503,7 +503,7 @@ func TestOutboxSurvivesARestart(t *testing.T) {
 
 // join and doctor warn when Claude Code's own settings keep messages from agents.
 
-// A note from murmur or an announcement for an idle agent waits, so it doesn't start a turn; the agent gets it
+// A note from murmur for an idle agent waits, so it doesn't start a turn; the agent gets it
 // when it works again, even when the daemon restarted in between. A note held for more than a day is dropped.
 func TestNoticeWaitsWhileTheAgentIsIdle(t *testing.T) {
 	ccDir := t.TempDir()
@@ -529,7 +529,7 @@ func TestNoticeWaitsWhileTheAgentIsIdle(t *testing.T) {
 	}
 	d := start()
 	d.onMsg(protocol.Msg{ID: "n-1", From: protocol.System, To: "alice/a1", Text: "not delivered to bob/b1: its person declined it"}, false)
-	d.onMsg(protocol.Msg{ID: "an-1", From: "bob", To: "alice/a1", Announce: "acme/api", Text: "main is frozen until 3pm"}, false)
+	d.onMsg(protocol.Msg{ID: "n-2", From: protocol.System, To: "alice/a1", Text: "not delivered to carol/c1: carol went offline"}, false)
 	in.quiet(t, 200*time.Millisecond)
 	d.hist.Close()
 
@@ -554,7 +554,7 @@ func TestNoticeWaitsWhileTheAgentIsIdle(t *testing.T) {
 			t.Fatalf("only %q reached the agent once it worked again", lines)
 		}
 	}
-	if all := strings.Join(lines, ""); !strings.Contains(all, "not delivered to bob/b1") || !strings.Contains(all, "main is frozen") {
+	if all := strings.Join(lines, ""); !strings.Contains(all, "not delivered to bob/b1") || !strings.Contains(all, "not delivered to carol/c1") {
 		t.Fatalf("delivered %q", lines)
 	}
 	in.quiet(t, 200*time.Millisecond)

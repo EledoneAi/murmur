@@ -141,7 +141,7 @@ func (d *Daemon) askBtw(req ipc.Request) ipc.Reply {
 	to := d.addressLocked(req.To)
 	person, agent := protocol.Split(to)
 	switch {
-	case agent == "" || strings.HasPrefix(to, protocol.RepoAddress):
+	case agent == "":
 		return ipc.Reply{Err: "ask one agent, like bob/main-1"}
 	case to == from:
 		return ipc.Reply{Err: "an agent can't ask itself by the way"}

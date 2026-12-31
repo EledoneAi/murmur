@@ -100,9 +100,7 @@ func TestEveryAddressGetsOneAnswer(t *testing.T) {
 		{"bob\x00/b1", refused, "nobody called"},
 		{"аlice", refused, "nobody called"}, // a Cyrillic a
 		{"alice\u200b", refused, "nobody called"},
-		{"repo:", refused, `nobody works in ""`},
-		{"repo:other/x", refused, `nobody works in "other/x"`},
-		{"repo:org/app", kept, "reached 0 agents in org/app"}, // an announcement: only the sender works there
+		{"repo:org/app", refused, `nobody called "repo:org"`},
 		{"alice", delivered, ""},
 		{"alice/a1", delivered, ""},
 		{"alice/", delivered, ""},
@@ -275,13 +273,13 @@ func TestLimitsHoldAcrossAddressForms(t *testing.T) {
 	bob.quiet(func(f protocol.Frame) bool { return f.T == protocol.FrameMsg && f.Msg.ID == fmt.Sprint("p", n) })
 }
 
-// A laptop that reconnects sends what its outbox holds at once, up to 50 messages. Those past the minute's limit hear
+// A laptop that reconnects sends what its outbox holds at once. Those past the minute's limit hear
 // it, which a laptop's outbox takes as a reason to try again later, and reach their recipient then.
 func TestOutboxBurstHearsTheLimit(t *testing.T) {
 	h, srv := edgeTeam(t, store.NewMemory())
 	bob := connect(t, srv.URL, "tok-bob", protocol.Agent{Name: "b1", Status: protocol.StatusIdle})
 	alice := connect(t, srv.URL, "tok-alice", protocol.Agent{Name: "a1", Status: protocol.StatusBusy})
-	const burst = 30
+	burst := Defaults().SendsPerMinute + 10
 	resend := func(from int) {
 		for i := from; i < burst; i++ {
 			alice.send(protocol.Frame{T: protocol.FrameSend, Msg: &protocol.Msg{ID: fmt.Sprint("o", i), To: "bob", Text: fmt.Sprint("written offline ", i)}})

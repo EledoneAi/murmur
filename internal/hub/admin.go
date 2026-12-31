@@ -642,29 +642,26 @@ func (h *Hub) setRemoved(w http.ResponseWriter, r *http.Request, me store.User, 
 // settingsValues are the team's settings as the admin panel shows and changes them, by the names of the settings
 // form: boxes of one entry per line are text with a line each. Who may join is on the people page.
 type settingsValues struct {
-	TokenDays        int    `json:"token_days"`
-	SendsPerMinute   int    `json:"sends_per_minute"`
-	LoopMax          int    `json:"loop_max"`
-	LoopMinutes      int    `json:"loop_minutes"`
-	MaxAgents        int    `json:"max_agents"`
-	MaxLaptops       int    `json:"max_laptops"`
-	DownloadsPerHour int    `json:"downloads_per_hour"`
-	IgnoredPaths     string `json:"ignored_paths"`
-	UpdatePolicy     string `json:"update_policy"`
-	MinVersion       string `json:"min_version"`
-	ReleaseCheck     bool   `json:"release_check"`
-	Agreements       string `json:"agreements"`
-	AnnounceHours    int    `json:"announce_hours"`
-	CheckHours       int    `json:"check_hours"`
-	Btw              bool   `json:"btw"`
-	BtwPerHour       int    `json:"btw_per_hour"`
+	TokenDays      int    `json:"token_days"`
+	SendsPerMinute int    `json:"sends_per_minute"`
+	LoopMax        int    `json:"loop_max"`
+	LoopMinutes    int    `json:"loop_minutes"`
+	MaxLaptops     int    `json:"max_laptops"`
+	IgnoredPaths   string `json:"ignored_paths"`
+	UpdatePolicy   string `json:"update_policy"`
+	MinVersion     string `json:"min_version"`
+	ReleaseCheck   bool   `json:"release_check"`
+	Agreements     string `json:"agreements"`
+	CheckHours     int    `json:"check_hours"`
+	Btw            bool   `json:"btw"`
+	BtwPerHour     int    `json:"btw_per_hour"`
 }
 
 func valuesOf(s Settings) settingsValues {
 	return settingsValues{TokenDays: s.TokenDays, SendsPerMinute: s.SendsPerMinute, LoopMax: s.LoopMax,
-		LoopMinutes: s.LoopMinutes, MaxAgents: s.MaxAgents, MaxLaptops: s.MaxLaptops, DownloadsPerHour: s.DownloadsPerHour,
+		LoopMinutes: s.LoopMinutes, MaxLaptops: s.MaxLaptops,
 		IgnoredPaths: strings.Join(s.IgnoredPaths, "\n"), UpdatePolicy: s.UpdatePolicy, MinVersion: s.MinVersion,
-		ReleaseCheck: s.ReleaseCheck, Agreements: s.Agreements, AnnounceHours: s.AnnounceHours,
+		ReleaseCheck: s.ReleaseCheck, Agreements: s.Agreements,
 		CheckHours: s.CheckHours, Btw: s.Btw, BtwPerHour: s.BtwPerHour}
 }
 
@@ -682,8 +679,7 @@ func viewSettings(s Settings) settingsView {
 // over is s changed as sent, tidied the way the settings form always did.
 func (v settingsValues) over(s Settings) Settings {
 	s.TokenDays, s.SendsPerMinute, s.LoopMax, s.LoopMinutes = v.TokenDays, v.SendsPerMinute, v.LoopMax, v.LoopMinutes
-	s.MaxAgents, s.MaxLaptops, s.DownloadsPerHour, s.CheckHours = v.MaxAgents, v.MaxLaptops, v.DownloadsPerHour, v.CheckHours
-	s.AnnounceHours = v.AnnounceHours
+	s.MaxLaptops, s.CheckHours = v.MaxLaptops, v.CheckHours
 	s.IgnoredPaths = lines(v.IgnoredPaths)
 	s.UpdatePolicy = v.UpdatePolicy
 	s.MinVersion = strings.TrimSpace(v.MinVersion)

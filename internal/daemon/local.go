@@ -554,7 +554,7 @@ func nearText(s ipc.Snapshot, caller string) string {
 // teammate with no agent on murmur, or when the agent says it means the teammate (to_person).
 func (d *Daemon) toTheirAgentsLocked(req ipc.Request) string {
 	person, agent := protocol.Split(req.To)
-	if req.Person || agent != "" || person == d.me.Handle || strings.HasPrefix(req.To, protocol.RepoAddress) {
+	if req.Person || agent != "" || person == d.me.Handle {
 		return ""
 	}
 	var theirs []string

@@ -205,7 +205,7 @@ func TestHub(t *testing.T) {
 	// two agents can't ping-pong forever without a person
 	var last protocol.Frame
 	for i := range Defaults().LoopMax + 1 {
-		id := "loop" + string(rune('a'+i))
+		id := fmt.Sprint("loop", i)
 		alice.send(protocol.Frame{T: protocol.FrameSend, Msg: &protocol.Msg{ID: id, From: "a1", To: "bob/b1", Text: "again"}})
 		if i == Defaults().LoopMax {
 			last = alice.expect(func(f protocol.Frame) bool { return f.T == "ack" && f.ID == id })
@@ -553,8 +553,8 @@ func TestAgentsPerLaptopCapped(t *testing.T) {
 	alice := connect(t, srv.URL, "tok-alice", many...)
 	if r := alice.expect(func(f protocol.Frame) bool {
 		return f.T == "roster" && len(f.People) == 1 && len(f.People[0].Agents) > 0
-	}); len(r.People[0].Agents) != Defaults().MaxAgents {
-		t.Fatalf("%d agents on the roster, want %d", len(r.People[0].Agents), Defaults().MaxAgents)
+	}); len(r.People[0].Agents) != maxAgents {
+		t.Fatalf("%d agents on the roster, want %d", len(r.People[0].Agents), maxAgents)
 	}
 }
 

@@ -7,7 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 const hub = process.env.HUB || 'http://localhost:8080'
 const demo = process.env.DEMO === '1' // pnpm demo: a made-up team, no hub
 
-// demoHub answers what the pages ask a hub, from the made-up team in demo/, and streams it every two seconds.
+// demoHub answers what the pages ask a hub, from the made-up team in demo/.
 function demoHub() {
   return {
     name: 'murmur-demo-hub',
@@ -18,30 +18,20 @@ function demoHub() {
         const url = req.url.split('?')[0]
         if (url === '/api/me') return json(res, data.me())
         if (url === '/api/home') return json(res, data.home())
-        if (url === '/api/team') return json(res, data.team())
         const admin = { '/api/admin': data.adminOverview, '/api/admin/people': data.adminPeople, '/api/admin/laptops': data.adminLaptops,
           '/api/admin/settings': data.adminSettings, '/api/admin/events': data.adminEvents }
         if (req.method === 'GET' && admin[url]) return json(res, admin[url]())
         if (req.method === 'POST' && url === '/api/admin/settings') return json(res, { ok: true, ...data.adminSettings() })
         if (req.method === 'POST' && url.startsWith('/api/admin/')) return json(res, { ok: true, join: data.adminPeople().join, you: false, admin: true })
-        if (url === '/team/send' || url === '/api/devices/revoke') return json(res, { ok: true, result: 'Delivered.' })
-        if (url === '/team/events') {
-          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
-          let step = 0
-          const send = () => res.write(`data: ${JSON.stringify(data.team(step++))}\n\n`)
-          send()
-          const t = setInterval(send, 2000)
-          req.on('close', () => clearInterval(t))
-          return
-        }
+        if (url === '/api/devices/revoke') return json(res, { ok: true })
         next()
       })
     },
   }
 }
 
-// The paths the hub answers itself: its API, sign-in, the live stream, laptops' endpoints.
-const hubPaths = ['/api', '/auth', '/login', '/dev-login', '/logout', '/cli', '/team/events', '/team/send', '/team/prs',
+// The paths the hub answers itself: its API, sign-in, laptops' endpoints.
+const hubPaths = ['/api', '/auth', '/login', '/dev-login', '/logout', '/cli',
   '/install.sh', '/dl', '/ws', '/github']
 
 export default defineConfig({

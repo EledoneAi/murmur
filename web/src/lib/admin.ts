@@ -203,16 +203,13 @@ export interface SettingsValues {
   sends_per_minute: number;
   loop_max: number;
   loop_minutes: number;
-  max_agents: number;
   max_laptops: number;
-  downloads_per_hour: number;
   ignored_paths: string;
   update_policy: UpdatePolicy;
   /** Empty accepts any version. */
   min_version: string;
   release_check: boolean;
   agreements: string;
-  announce_hours: number;
   check_hours: number;
   /** People can ask agents questions by the way. */
   btw: boolean;
@@ -365,16 +362,8 @@ export const settingFields: SettingField[] = [
   },
   { name: 'loop_minutes', group: 'Limits', kind: 'number', min: 1, max: 1440, label: 'Loop window, in minutes' },
   {
-    name: 'max_agents', group: 'Limits', kind: 'number', min: 1, max: 1000, label: 'Agents per laptop',
-    hint: 'Agent sessions one laptop can report.',
-  },
-  {
     name: 'max_laptops', group: 'Limits', kind: 'number', min: 1, max: 1000, label: 'Laptops per person',
     hint: 'How many laptops one person can have signed in at once.',
-  },
-  {
-    name: 'downloads_per_hour', group: 'Limits', kind: 'number', min: 1, max: 100000, label: 'Downloads per hour',
-    hint: 'Installs and updates one network address can start.',
   },
   {
     name: 'ignored_paths', group: 'Overlaps', kind: 'textarea', label: 'Ignored paths',
@@ -413,10 +402,6 @@ export const settingFields: SettingField[] = [
       'question. Agents can ask too. Each person chooses whether answers to teammates wait for them first. The ' +
       "hub's store keeps neither the questions nor the answers; a Postgres bus may hold a long one for five minutes " +
       'at most, on its way between instances.',
-  },
-  {
-    name: 'announce_hours', group: 'Agents', kind: 'number', min: 1, max: 720, label: 'Hours an announcement stays up',
-    hint: 'Announcements to a repo reach its agents and stay on the team page this long.',
   },
   {
     name: 'check_hours', group: 'Laptop checks', kind: 'number', min: 0, max: 720, label: 'Hours between checks',

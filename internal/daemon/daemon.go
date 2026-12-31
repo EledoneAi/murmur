@@ -1510,9 +1510,9 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 		d.mu.Unlock()
 		return true, ""
 	}
-	// Murmur's own notes (a failed send, for one) and announcements to a repo wait while the agent is idle:
-	// handing one over would start a turn, counted like a prompt, often at night with nobody there to act on it
-	if (m.From == protocol.System || m.Announce != "") && target.status == protocol.StatusIdle {
+	// Murmur's own notes (a failed send, for one) wait while the agent is idle: handing one over would start a turn,
+	// counted like a prompt, often at night with nobody there to act on it
+	if m.From == protocol.System && target.status == protocol.StatusIdle {
 		d.holdLocked(agent, m)
 		d.mu.Unlock()
 		return true, ""
@@ -1549,8 +1549,8 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 	return true, ""
 }
 
-// heldMsg is a note of murmur's or an announcement, kept while its agent is idle. It is kept by the agent's
-// name, which a restarted daemon finds its sessions by again, and in the history file: the hub was told it arrived.
+// heldMsg is a note of murmur's, kept while its agent is idle. It is kept by the agent's name, which a
+// restarted daemon finds its sessions by again, and in the history file: the hub was told it arrived.
 type heldMsg struct {
 	Agent string       `json:"agent"`
 	Msg   protocol.Msg `json:"msg"`

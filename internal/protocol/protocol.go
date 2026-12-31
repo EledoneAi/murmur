@@ -132,8 +132,7 @@ type Person struct {
 // people never share one.
 const Colours = 8
 
-// Msg is one message. Addresses are "bob/main-1" for an agent, "bob" for a person, "repo:acme/api" for every agent
-// working in a repo, "murmur" for notices.
+// Msg is one message. Addresses are "bob/main-1" for an agent, "bob" for a person, "murmur" for notices.
 type Msg struct {
 	ID   string `json:"id"`
 	From string `json:"from"`
@@ -146,9 +145,6 @@ type Msg struct {
 	// Last says the exchange ends with it for its sender, who expects no answer: the two agents are no longer in
 	// touch, until either writes again.
 	Last bool `json:"last,omitempty"`
-	// Announce is the repo of an announcement, on the copy the hub sends each agent working in it. To is that
-	// agent's address, so laptops deliver it as any message.
-	Announce string `json:"announce,omitempty"`
 }
 
 // Version is the protocol a laptop speaks, sent in its hello. A hub refuses versions it doesn't speak.
@@ -276,9 +272,6 @@ func InTouch(ms []Msg, now time.Time) map[[2]string]bool {
 // TooMany is the hub's answer to a message past its sender's limit for the minute. A laptop sends a message its
 // outbox resent again later; a fresh one fails, so its agent hears to group them.
 const TooMany = "too many messages in the last minute; group them into one"
-
-// RepoAddress is how an announcement addresses every agent working in a repo: "repo:acme/api".
-const RepoAddress = "repo:"
 
 // Split turns "bob/main-1" into ("bob", "main-1") and "bob" into ("bob", "").
 func Split(addr string) (person, agent string) {

@@ -113,8 +113,7 @@ To look at a `.ansi` file as it draws, print it in a terminal: `cat internal/con
 
 The hub's pages live in [web/](../web): an Astro app with Svelte components, which `make web` builds into
 `internal/hub/webdist`. The hub embeds that folder, so a plain `go build` needs no Node; commit the build with the
-sources (CI checks they match). The pages ask the hub for JSON and follow its team stream; `web/src/lib/api.ts`
-has the types, and `web/src/lib/admin.ts` those of the admin panel's `/api/admin`.
+sources (CI checks they match). The pages ask the hub for JSON; `web/src/lib/api.ts` has the types, and `web/src/lib/admin.ts` those of the admin panel's `/api/admin`.
 
 ```sh
 make dev                  # terminal 1: the hub on localhost:8080
@@ -312,7 +311,7 @@ make build
 vhs docs/tapes/console.tape      # docs/assets/console.gif and console.png
 ```
 
-The screenshots of the team page and the admin panel come from the pages' demo mode, in both color schemes:
+The screenshots of the admin panel come from the pages' demo mode, in both color schemes:
 
 ```sh
 cd web && pnpm demo              # in another terminal, from the repository root:

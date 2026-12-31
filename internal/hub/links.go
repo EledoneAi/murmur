@@ -181,8 +181,7 @@ func (h *Hub) detach(ctx context.Context, l *link) {
 func (h *Hub) handle(l *link, f protocol.Frame) {
 	switch f.T {
 	case protocol.FrameHello, protocol.FrameAgents:
-		max := h.Settings().MaxAgents
-		f.Agents = f.Agents[:min(len(f.Agents), max)]
+		f.Agents = f.Agents[:min(len(f.Agents), maxAgents)]
 		for i := range f.Agents { // everyone's console prints these, and checks quote them to agents
 			f.Agents[i].Files = f.Agents[i].Files[:min(len(f.Agents[i].Files), 300)]
 			f.Agents[i].Clean() // before taking the lock: one large frame must not hold up the team

@@ -2,12 +2,9 @@ package hub
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"reflect"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,8 +13,7 @@ import (
 )
 
 // A roster put together from the team, encoded once, is the frame json.Marshal would write, for a person with
-// overlaps and for one without; a laptop doesn't get the same one twice. The team page's event, put together the
-// same way, is the view it would write, and working it out leaves the laptops' roster alone.
+// overlaps and for one without; a laptop doesn't get the same one twice.
 func TestRosterEncoding(t *testing.T) {
 	a1 := protocol.Agent{Name: "a1", Repo: "Org/App", Status: protocol.StatusWaiting, Since: 2, Tree: "t1", Files: []string{"x.go"},
 		PR: 7, PRURL: "javascript:alert(1)"}
@@ -53,22 +49,6 @@ func TestRosterEncoding(t *testing.T) {
 	if r.hand(l) == 0 || r.hand(l) != 0 || newRoster(people, x).hand(l) != 0 || handed != 1 {
 		t.Fatalf("handed the same roster %d times", handed)
 	}
-
-	before := mustJSON(people)
-	news := []newsItem{{From: "bob/b1", Repo: "org/app", Text: "main is <frozen>", At: 1, Until: 2}}
-	var got, want teamView
-	if err := json.Unmarshal(bytes.Join(newTeamEvent(people, holders, news).event("alice"), nil), &got); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(mustJSON(people), before) {
-		t.Fatal("the team page's view changed the laptops' roster")
-	}
-	page := pageOrder(slices.Clone(people))
-	_ = json.Unmarshal(mustJSON(teamView{Me: "alice", People: page, PRs: pullRequests(page), Mine: []string{"a1"}, Repos: repos(page),
-		News: news}), &want)
-	if !reflect.DeepEqual(got, want) || got.People[0].Agents[0].PRURL != "" {
-		t.Fatalf("team page:\n%+v\nwant\n%+v", got, want)
-	}
 }
 
 // busy reports a tool call of one of these laptops every 20 ms, as a big, busy team does, until the test ends.
@@ -92,52 +72,8 @@ func busy(t *testing.T, h *Hub, links []*link) {
 	}()
 }
 
-// The team pages take their turn as one more laptop: with a hundred open on a big, busy team, the laptops keep getting
-// rosters, and one that just said hello gets its first soon.
-func TestRostersWithManyPages(t *testing.T) {
-	h, links := bigTeam(t, 400)
-	var handed atomic.Int64
-	h.mu.Lock()
-	h.out.mu.Lock() // the roster loop hands rosters under it, and already runs
-	for _, l := range links {
-		l.roster = func(...[]byte) { handed.Add(1) }
-	}
-	h.out.mu.Unlock()
-	for range 100 {
-		c := make(chan struct{}, 1)
-		h.streams[c] = true
-		go func() {
-			for range c { // a page that reads every event at once
-			}
-		}()
-	}
-	h.mu.Unlock()
-	busy(t, h, links)
-	time.Sleep(time.Second)
-
-	got := make(chan struct{})
-	fresh := newLink("fresh")
-	var once sync.Once
-	fresh.roster = func(...[]byte) { once.Do(func() { close(got) }) }
-	h.mu.Lock()
-	u := &store.User{Email: "fresh@x.com", Handle: "fresh"}
-	h.users[u.Email], h.handles[u.Handle], h.links[fresh.dev], h.colours = u, u, fresh, nil
-	h.mu.Unlock()
-	before := handed.Load()
-	h.handle(fresh, protocol.Frame{T: protocol.FrameHello, Agents: []protocol.Agent{{Name: "f1", Status: protocol.StatusIdle}}})
-	select {
-	case <-got:
-	case <-time.After(5 * time.Second):
-		t.Fatal("a laptop that said hello got no roster in 5 s")
-	}
-	time.Sleep(time.Second)
-	if n := handed.Load() - before; n < 100 {
-		t.Fatalf("the laptops got %d rosters in a second or more", n)
-	}
-}
-
 // A message reaches a laptop after the roster that has its sender as it was when it sent, however long the laptops'
-// turn for rosters: the laptop's mutes and console see the sender's new repo first.
+// turn for rosters: the laptop's console sees the sender's new repo first.
 func TestMessageAfterItsSendersRoster(t *testing.T) {
 	h, links := bigTeam(t, 1000)
 	var mu sync.Mutex
@@ -145,7 +81,7 @@ func TestMessageAfterItsSendersRoster(t *testing.T) {
 	recipient, sender := links[0], links[len(links)-1]
 	h.out.mu.Lock() // the roster loop hands rosters under it, and already runs
 	recipient.roster = func(parts ...[]byte) {
-		if bytes.Contains(bytes.Join(parts, nil), []byte(`"acme/muted"`)) {
+		if bytes.Contains(bytes.Join(parts, nil), []byte(`"acme/moved"`)) {
 			mu.Lock()
 			log = append(log, "roster")
 			mu.Unlock()
@@ -156,7 +92,7 @@ func TestMessageAfterItsSendersRoster(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 
 	moved := copyAgents(sender.agents)
-	moved[0].Repo = "acme/muted"
+	moved[0].Repo = "acme/moved"
 	h.handle(sender, protocol.Frame{T: protocol.FrameAgents, Agents: moved})
 	for built := false; !built; time.Sleep(10 * time.Millisecond) { // the roster that has it is built, not handed
 		h.mu.Lock()
