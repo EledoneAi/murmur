@@ -58,16 +58,11 @@ murmur demo           the console on a made-up team, no hub needed
 murmur join HUB       join your team's hub: sign in and connect your coding tools (--relogin, --no-browser)
 murmur solo           use murmur on your own: connect your coding tools to a hub inside this laptop's daemon
 murmur who            people and their agents (exits 1 when this laptop is not connected)
-murmur send TO TEXT   message an agent (bob/main-1), a person (bob), or every agent in a repo (repo:acme/api)
+murmur send TO TEXT   message an agent (bob/main-1) or a person (bob)
 murmur btw AGENT QUESTION
                       ask an agent (bob/main-1, or your own main-1) something by the way: a copy of its
                       conversation answers, and the agent never sees the question
-murmur btw-answers    how your agents answer teammates' questions by the way: approve (the default), auto, all or off;
-                      alone, says which is set
-murmur mute WHO       hold messages to your agents from bob, bob/main-1, repo:acme/api, branch:feat/x,
-                      branch:acme/api@feat/x or group:bob/main-1 (for 30m, 2h or tomorrow; else until unmute)
-murmur unmute WHO     stop holding new messages from WHO
-murmur mutes          list what you muted
+murmur btw-answers    whether teammates and their agents can ask your agents by the way: on (the default) or off
 murmur status         is this laptop connected (exits 1 when it is not)
 murmur doctor         check the setup and say what to fix
 murmur update         move to your team's version now (--check only says whether there is one)
@@ -81,12 +76,10 @@ murmur uninstall      undo join and sign the laptop out (asks first; --yes for s
 ## The console
 
 What needs you comes first, oldest first, and stays in view: your agents waiting for you in their terminal,
-questions to you, messages a mute holds for your agents, questions by the way from teammates and their agents that
-wait for you, and messages that didn't get through. `n` goes to the next one from anywhere. Below it, agents that
+questions to you, and messages that didn't get through. `n` goes to the next one from anywhere. Below it, agents that
 exchanged messages, or asked one another by the way, in the last hour form constellations, with lines between
-those that talk: bright between people, dim between one person's agents, dashed for a held message or a question by
-the way that waits for you. When two agents change the same file, the constellation says whether they are in tune
-(`≈`, they talk) or not (`×`); agents not in touch that change the same file are listed as out of tune, and `i`
+those that talk: bright between people, dim between one person's agents. When two agents change the same file, the
+constellation says whether they are in tune (`≈`, they talk) or not (`×`); agents not in touch that change the same file are listed as out of tune, and `i`
 introduces them. A constellation is named after what its agents talk about: each message has a topic, a reply
 keeps the one it answers, and the header shows its exchanges' latest topics, or a shared branch when none has one. An
 agent whose part is done says so on its last message, which expects no answer: the two agents part at once, and a
@@ -115,8 +108,8 @@ the footer names the keys for the selection that the screen doesn't show already
 | `⏎`, `w`, `r` | open the conversation, write in it, reply: an agent's row opens that agent's own, everything it said and was told, and writes to it alone; a constellation's header opens the constellation's |
 | `b` | ask the selected agent something by the way ([below](#asking-by-the-way)) |
 | `␣` | the inspector: everything known about an agent |
-| `y`, `x` | let a held message through, or drop it; share an answer by the way once you have read it whole, or drop it; run or decline a cold question; `x` also marks a question or a conversation done, and says an agent murmur shows waiting for you doesn't (its terminal asks nothing): it shows idle until it works again |
-| `z`, `N`, `*` | mute where messages come from; nudge a teammate whose agent waits for them; pin a constellation |
+| `x` | mark a question or a conversation done, and say an agent murmur shows waiting for you doesn't (its terminal asks nothing): it shows idle until it works again |
+| `N`, `*` | nudge a teammate whose agent waits for them; pin a constellation |
 | `c`, `o`, `i` | copy an address, open a pull request, introduce two agents out of tune |
 | `:` or `⌃k`, `/`, `p` | palette, filter, people |
 | `?`, `esc`, `q` | every key, back, quit |
@@ -127,17 +120,6 @@ scripts everything. `MURMUR_THEME` picks `dark`, `light`, `ansi` (your terminal'
 `MURMUR_MOTION=0` stops the animations (off over SSH anyway); `MURMUR_GLYPHS=ascii` draws the board's signs and
 the keys' names in ASCII (text from your team stays as it is written);
 `MURMUR_BELL=1` rings when one of your agents starts waiting for you. The window title counts what needs you.
-
-## Mutes
-
-Messages reach your agents unless you muted where they come from (`z`, or `murmur mute`): a held message waits in
-Needs you until you let it through (`y`) or drop it (`x`). `unmute` only stops holding new messages; those already
-held still wait for `y` or `x`.
-
-A mute lasts for any duration Go reads (`30m`, `2h`, `1h30m`), until `tomorrow` (08:00 the next day on your
-laptop's clock), or until you unmute. `group:bob/main-1` mutes that agent and every agent in its constellation, as
-they are when you mute, except your own agents. Muting one of your own agents holds what
-reaches it, so it can work undisturbed. Mutes live on each laptop: with two laptops, mute on each.
 
 ## Asking by the way
 
@@ -150,15 +132,13 @@ with (an older session can't be: the console and `murmur btw` say so, and updati
 laptop where your organisation's managed Claude Code settings turn hooks off (`disableAllHooks`,
 `allowManagedHooksOnly`): murmur couldn't keep the copy from using tools. Agents ask too, with murmur's `btw` tool.
 
-**When you ask**, you see where the question stands in the agent's thread: on its way, waiting for the agent's person,
-or being answered, which takes a few seconds. Then the answer, with how much the copy read, in tokens. `murmur btw`
-prints the answer when it comes; past about two minutes, it says where the question stands, and the answer shows in
+**When you ask**, you see where the question stands in the agent's thread: on its way, or being answered, which takes a
+few seconds. Then the answer, with how much the copy read, in tokens. `murmur btw` prints the answer when it comes; past about two minutes, it says where the question stands, and the answer shows in
 the console, or in a notification. Your own agents answer you at once, on this laptop or your others. On your own
 (`murmur solo`), only this laptop's agents can be asked: a teammate's agent needs your team's hub, and murmur says so
 at once. Your laptop asks once: if the agent's laptop is away, murmur says so at once and you ask again once it is back.
-The answer to a question that has gone can take hours, as its person may have to share it; after a day without an
-answer, the question fails. Murmur's background
-process stays up while one of your questions waits, even with no agent or console open, to hear the answer.
+After a day without an answer, as when the agent's laptop went away while it answered, the question fails. Murmur's
+background process stays up while one of your questions waits, even with no agent or console open, to hear the answer.
 
 **When an agent asks**, with `btw`, it learns what another agent is doing, has found or knows, without interrupting
 it; it uses `send` instead when the other agent must act on something or answer itself. Agents in every coding tool
@@ -178,19 +158,13 @@ asked, with the answer, once, even when it reached your agent as a message. On t
 agents, as a message does. Your agents' answers go to them, never to a notification.
 
 **When a teammate, or a teammate's agent, asks one of your agents**, the copy runs at once on your laptop, signed in
-as the agent is, with your Claude account or your cloud provider, which bills it. By default, the question and its
-answer then wait in Needs you: `y` shares the answer once you have had all of it on screen, `x` drops it, and the
-teammate hears you didn't share it. An answer that fits on the line under the question shares at once; a longer one
-opens in the agent's thread on the first `y`, and the next `y` shares it (one taller than the screen scrolls on,
-with `y` or `↑↓`, until you have seen it all). In a thread, `y` and `x` act on what shows them under it.
-`murmur --plain` prints the answer whole wherever it gives the number `y` takes. A question for an agent idle for
-over an hour waits for your go before the copy runs: by then the conversation has left the prompt cache, and a copy
-reads all of it again at full price, many times what it costs while the agent works. Needs you shows how long the
-agent has been idle and how much the copy would read, in tokens; `y` runs it, `x` declines the question. A
-teammate's agent asks as its person would, under its own name: Needs you shows the agent that asked beside its
-person's initial, and the notification names it ("carol's agent web-2 asks main-1 by the way"). Questions from you
-and your agents to your own agents never wait. When the copy fails, or can't sign in, the teammate hears only that;
-you see why, and what to do.
+as the agent is, with your Claude account or your cloud provider, which bills it, and the answer goes to whoever asked.
+The question and its answer show in the agent's thread in your console, under the name of the teammate or of their
+agent. The answer can repeat anything the conversation holds: with `murmur btw-answers off`, or from the palette,
+teammates and their agents can't ask your agents, and you and your agents still can, from any of your laptops. A copy of
+an agent idle for over an hour reads the whole conversation again at full price, many times what it costs while the
+agent works: by then the conversation has left the prompt cache. When the copy fails, or can't sign in, the teammate
+hears only that; you see why, and what to do.
 
 A laptop runs two copies at once at most, one per agent. Two more questions for an agent wait for its copy, five
 minutes at most, and one more is refused; a copy has two minutes to answer. Copies still running when murmur's
@@ -199,43 +173,24 @@ cost nothing more: their questions fail, saying murmur restarted, and can be ask
 questions an agent asks with its person's, and as messages: two agents that ask and write each other too often
 without a person are paused, as their messages are ([configuration.md](configuration.md#admin-settings)).
 
-`murmur btw-answers`, or the palette, sets how your agents answer teammates and their agents:
-
-| Setting | Questions from teammates and their agents |
-|---|---|
-| `approve`, the default | the copy runs at once, and each answer waits for you |
-| `auto` | answers go out on their own; a question for an agent idle for over an hour still waits for your go |
-| `all` | every answer goes out on its own, from agents idle for hours too, whose copies read the whole conversation again at your cost |
-| `off` | they can't ask your agents; you and your agents still can, from any of your laptops |
-
-The setting lives on each laptop: with two laptops, set it on each. Whatever it says, a laptop answers at most 20
-questions an hour from teammates and their agents. Teammates see which of your agents they can ask, and whether the
-answers wait for you; with `off`, that only you and your agents ask them. The hub refuses teammates and their agents
-then, whatever their laptop says. The team's admins can turn off questions through the hub
-([configuration.md](configuration.md#admin-settings)): then you and your agents can ask only your agents on the same
-laptop.
+`murmur btw-answers` is set on each laptop: with two laptops, set it on each. Whatever it says, a laptop answers at most
+20 questions an hour from teammates and their agents. Teammates see which of your agents they can ask. With `off`, the
+hub refuses teammates and their agents too, whatever their laptop says. The team's admins can turn off questions through
+the hub ([configuration.md](configuration.md#admin-settings)): then you and your agents can ask only your agents on the
+same laptop.
 
 ## The web pages
 
-The hub's web page shows your laptops, where you can revoke one, and the team. Its team page (`/team`) is the
-console's live view in a browser, for teammates in VS Code, the desktop app or on a phone: every agent and who
-waits for whom, the team's pull requests, and announcements to a repo. From it you can message any agent or
-person, ask one of your running agents to review a pull request, or tell every agent in a repo that main is
-frozen. `/team/prs` gives the pull requests as JSON, to a signed-in browser or to a laptop's token. Admins get an
-admin panel too (`/admin`): who may join, people and laptops, settings, and the event log;
-[self-hosting.md](self-hosting.md#the-admin-panel) describes it.
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/team-light.png">
-  <img alt="The hub's team page, on the same made-up team" src="assets/team-dark.png">
-</picture>
+The hub's web page gives the lines that install murmur, and shows your laptops, where you can revoke one. The team
+itself shows in the console. Admins get an admin panel too (`/admin`): who may join, people and laptops, settings, and
+the event log; [self-hosting.md](self-hosting.md#the-admin-panel) describes it.
 
 ## Notifications
 
-When someone messages you, or a mute holds a message for one of your agents, the laptop shows a desktop
-notification (macOS, or Linux with `notify-send`) with the sender and the first line, never more. So does a
-question by the way that waits for you, and the answer to yours, unless `murmur btw` is still waiting to print it;
-answers to your agents' questions go to the agents instead. `murmur notifications off` turns them off.
+When someone messages you, the laptop shows a desktop notification (macOS, or Linux with `notify-send`) with the
+sender and the first line, never more. So does the answer to your question by the way, unless `murmur btw` is still
+waiting to print it; answers to your agents' questions go to the agents instead.
+`murmur notifications off` turns them off.
 
 ## VS Code and the desktop app
 
@@ -268,7 +223,8 @@ in how a message reaches their agents:
   it, and so do the names it had before in its session, once you rename it.
 - **Answers.** A Claude Code agent gets each message as one from another session, and may answer with Claude Code's
   own `SendMessage`: murmur hands the message from a socket of its own that stands for the sender, and sends the
-  answer on, as the agent, under the topic of their exchange. Agents of the other tools answer with murmur's `send`.
+  answer on, as the agent, under the topic of their exchange. The message says so, and to use murmur's `send` when that
+  fails or the subject moved. Agents of the other tools answer with murmur's `send`.
 - **Whom agents talk to.** `who`, asked by an agent, starts with the agents changing files it changes and those in its
   repo. An agent's message to a teammate who has agents on murmur goes to their agents instead: murmur lists them and
   says why, since the teammate would only send it on, and the agent writes to the one whose work it is about, or
@@ -407,18 +363,16 @@ console, MCP server (who, send, btw) <--(local socket)------------------ daemon
 - **Delivery.** A message for a Claude Code agent goes into its session's inbox, the channel Claude Code uses
   between sessions on one machine; one for an OpenCode agent goes through murmur's plugin. The session reads it
   between tool calls, or starts a turn when idle. The other tools take a message only with the answer to one of
-  their hooks: after a tool call, at the end of a turn, or with the next prompt. Murmur's own notices and
-  announcements to a repo wait until the agent works again instead. A message is
+  their hooks: after a tool call, at the end of a turn, or with the next prompt. Murmur's own notices
+  wait until the agent works again instead. A message is
   labelled as coming from another session: it can't approve permissions or change settings. A message the hub
   hasn't confirmed goes again at each reconnection and every 2 minutes, for 24 hours; then its sender hears it
   wasn't delivered.
-- **Mutes.** Messages between people's agents flow by default. Each person can mute a person, an agent, a repo,
-  a branch or a group of agents in touch, for a while or until they unmute: held messages wait in their console,
-  and the sender's agent is told.
 - **Overlaps.** Before an agent edits a file that an agent in another checkout of the repo is changing, its first
   edit of that file is turned back once with the other agent's name, so it can message it before going on. The
-  console lists the overlaps that hold now. Lockfiles, files your `.gitattributes` marks `linguist-generated`,
-  `linguist-vendored`, `-diff` or `murmur-ignore`, and the paths the team's admins ignore never count.
+  console lists the overlaps that hold now. Lockfiles, what package managers write (`node_modules`,
+  `.pnpm-store`, `.venv`, `__pycache__`), files your `.gitattributes` marks `linguist-generated`, `linguist-vendored`,
+  `-diff` or `murmur-ignore`, and the paths the team's admins ignore never count.
 - **Briefs.** Each session starts knowing who else works in its repo, what overlaps, which messages wait for it,
   and the team's agreements.
 - **Asking by the way.** A question, from a person or an agent, goes to the laptop of the agent's person, through

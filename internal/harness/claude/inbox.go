@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v2/internal/protocol"
 	"github.com/EledoneAi/murmur/v2/internal/release"
 )
 
@@ -38,19 +39,20 @@ func (Claude) Push(s harness.Session, text string) error {
 
 // PushFrom hands a message from another agent or person in Claude Code's envelope for messages between sessions,
 // with the socket that stands for the sender as its address: the session answers it with SendMessage, as it would a
-// session of its own laptop. A reply address Claude Code wouldn't read leaves the message as Push hands it.
-func (c Claude) PushFrom(s harness.Session, text, from, replyTo string) error {
+// session of its own laptop, and the message says so. A reply address Claude Code wouldn't read leaves the message as Push
+// hands it, to answer with murmur's send.
+func (c Claude) PushFrom(s harness.Session, m protocol.Msg, replyTo string) error {
 	if !replyAddress.MatchString(replyTo) || s.Version != "" && TooOld(s.Version) {
-		return c.Push(s, text)
+		return c.Push(s, protocol.Prompt(m))
 	}
 	name := strings.Map(func(r rune) rune {
 		if strings.ContainsRune("\"<>\r\n", r) {
 			return -1
 		}
 		return r
-	}, from)
+	}, m.From)
 	// a line of the message can't close the envelope, nor open one of its own
-	body := strings.ReplaceAll(harness.Quote(text), "cross-session-message", "cross-session message")
+	body := strings.ReplaceAll(harness.Quote(protocol.PromptNative(m)), "cross-session-message", "cross-session message")
 	return Inject(s.PID, s.Socket, fmt.Sprintf("<cross-session-message from=\"uds:%s\" from-name=\"%s\">\n%s\n</cross-session-message>", replyTo, name, body))
 }
 

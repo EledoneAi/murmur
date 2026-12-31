@@ -7,11 +7,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
 )
 
-// Sheets open over the board: the palette, one box for everything; the help, every key for where you are; the
-// people; and the choice of what to mute. Each is a list you can search as you type.
+// Sheets open over the board: the palette, one box for everything; the help, every key for where you are; and
+// the people. Each is a list you can search as you type.
 
 type sheetKind int
 
@@ -19,7 +18,6 @@ const (
 	sheetPalette sheetKind = iota
 	sheetHelp
 	sheetPeople
-	sheetMute
 )
 
 type sheet struct {
@@ -78,12 +76,6 @@ func (m *model) openSheet(kind sheetKind, b *board) {
 		s.all = m.helpItems()
 	case sheetPeople:
 		s.all = m.peopleItems(b)
-	case sheetMute:
-		s.all = m.muteItems(b)
-		if len(s.all) == 0 {
-			m.outcome = outcome{text: "Select an agent, a constellation or a message to mute where it comes from", err: true, at: m.now()}
-			return
-		}
 	}
 	m.sheet = s
 }
@@ -111,12 +103,6 @@ func (m *model) sheetKey(k tea.KeyPressMsg) tea.Cmd {
 			s.query, s.sel = string(r[:len(r)-1]), 0
 		}
 	default:
-		if s.kind == sheetMute { // d and f pick how long, on the selected target
-			if (k.String() == "d" || k.String() == "f") && s.sel < len(items) {
-				m.sheet = nil
-				return m.mute(items[s.sel].hint, items[s.sel].text, map[string]string{"d": "24h", "f": ""}[k.String()])
-			}
-		}
 		if k.Text != "" && k.Mod&^tea.ModShift == 0 {
 			s.query, s.sel = s.query+k.Text, 0
 		}
@@ -129,7 +115,7 @@ func (m *model) sheetBox(maxH int) (string, int) {
 	st, g, s := m.st, m.g, m.sheet
 	w := max(10, min(72, m.w-6)) // on a terminal too narrow for it, the box is cut at the edge
 	inner := w - 4
-	title := [...]string{"agents · people · files · actions", "keys", "people", "mute"}[s.kind]
+	title := [...]string{"agents · people · files · actions", "keys", "people"}[s.kind]
 	var rows []string
 	cursor := st.teal.Render("▏")
 	rows = append(rows, spread(st.dim.Render("› ")+st.fg.Render(s.query)+cursor, st.dim.Render(title), inner))
@@ -170,11 +156,7 @@ func (m *model) sheetBox(maxH int) (string, int) {
 		rows = append(rows, st.dim.Render("Nothing matches."))
 	}
 	keys := st.keyWord("⏎", "go") + "   " + st.keyWord("esc", "close")
-	switch s.kind {
-	case sheetMute:
-		keys = st.keyWord("⏎", "an hour") + "   " + st.keyWord("d", "a day") + "   " + st.keyWord("f", "until unmuted") + "   " +
-			st.keyWord("esc", "close")
-	case sheetHelp:
+	if s.kind == sheetHelp {
 		keys = st.dim.Render("type to search") + "   " + st.keyWord("esc", "close")
 	}
 	rows = append(rows, "", keys)
@@ -273,7 +255,7 @@ func (m *model) paletteItems(b *board) []item {
 		if b.askable(r) {
 			out = append(out, act("Ask "+r.a.Name+" by the way; it won't see the question", "b"))
 		}
-		out = append(out, act("Copy "+r.addr, "c"), act("Mute where "+r.a.Name+"'s messages come from", "z"))
+		out = append(out, act("Copy "+r.addr, "c"))
 		if r.a.PRURL != "" {
 			out = append(out, act(fmt.Sprintf("Open #%d", r.a.PR), "o"))
 		}
@@ -303,7 +285,7 @@ func (m *model) paletteItems(b *board) []item {
 	}
 	out = append(out, act("Filter the board", "/"), act("Inspect the selection", " "), act("Every key", "?"), act("Quit", "q"))
 	if !b.solo {
-		out = append(out, m.btwItems()...)
+		out = append(out, m.btwItem())
 	}
 	return out
 }
@@ -331,7 +313,7 @@ func (m *model) helpItems() []item {
 	if m.thread != nil {
 		keys = [][3]string{
 			{"THREAD", "w ⏎", "write"}, {"THREAD", "b", "ask by the way; the agent won't see it"}, {"THREAD", "⇥", "change the recipient"},
-			{"THREAD", "↑↓ j k", "scroll"}, {"THREAD", "y x", "let a held message or a question by the way through, or drop it"},
+			{"THREAD", "↑↓ j k", "scroll"},
 			{"THREAD", "x", "mark the conversation done"}, {"THREAD", "?", "these keys"}, {"THREAD", "esc q", "back to the board"},
 			{"THREAD", "⌃c", "quit"},
 		}
@@ -344,10 +326,8 @@ func (m *model) helpItems() []item {
 			{"MOVE", "home end", "top, bottom"}, {"MOVE", "n", "next thing that needs you, from anywhere"},
 			{"ACT", "⏎", "open the thread"}, {"ACT", "␣", "inspector on or off"}, {"ACT", "w", "write to the selected agent"},
 			{"ACT", "r", "reply to the selected question"}, {"ACT", "b", "ask the selected agent by the way; it won't see it"},
-			{"ACT", "y x", "let a held message through, or drop it"},
-			{"ACT", "y x", "share an answer by the way once you read it whole, or drop it"}, {"ACT", "y x", "let a cold question by the way run, or decline it"},
 			{"ACT", "x", "mark a question or failed message done; an agent not waiting"}, {"ACT", "i", "introduce two agents that are out of tune"},
-			{"ACT", "o", "open the pull request"}, {"ACT", "c", "copy the address"}, {"ACT", "z", "mute for an hour, a day, until unmuted"},
+			{"ACT", "o", "open the pull request"}, {"ACT", "c", "copy the address"},
 			{"ACT", "g", "go to your agent's terminal (tmux, iTerm2, WezTerm, kitty)"}, {"ACT", "*", "pin a constellation to the top"},
 			{"ACT", "N", "nudge a teammate whose agent waits for them"},
 			{"ACT", "U", "update murmur to your team's version, when the header says one is available"},
@@ -387,50 +367,5 @@ func (m *model) peopleItems(b *board) []item {
 		out = append(out, item{section: "PEOPLE", lead: st.person(b.colours[p.Handle]).Render(fmt.Sprintf("%-2s", b.initials[p.Handle])),
 			text: p.Handle, hint: hint, run: func(m *model) tea.Cmd { m.filter = p.Handle; return nil }})
 	}
-	for _, mu := range m.snap.Mutes {
-		out = append(out, item{section: "MUTED", text: mu, hint: "murmur unmute"})
-	}
 	return out
-}
-
-// muteItems are what the selection lets you mute: the agent, its person, its constellation, its repo, its branch; on a
-// constellation's header, the constellation.
-func (m *model) muteItems(b *board) []item {
-	r := m.selectedAgent(b)
-	if r == nil {
-		if gr := m.selectedGroup(b); gr != nil {
-			return m.muteTargets([][2]string{{"Constellation " + gr.name, "group:" + gr.members[0].addr}})
-		}
-		return nil
-	}
-	targets := [][2]string{{"Agent " + r.a.Name, r.addr}}
-	if !r.mine {
-		targets = append(targets, [2]string{"Everyone of " + r.person + "'s", r.person})
-	}
-	if gr := b.groupOf(r); gr != nil {
-		targets = append(targets, [2]string{"Constellation " + gr.name, "group:" + r.addr})
-	}
-	if r.a.Repo != "" && r.a.Tree != "" {
-		targets = append(targets, [2]string{"Repo " + r.a.Repo, "repo:" + r.a.Repo})
-		if r.a.Branch != "" {
-			targets = append(targets, [2]string{"Branch " + r.a.Branch, "branch:" + r.a.Repo + "@" + r.a.Branch})
-		}
-	}
-	return m.muteTargets(targets)
-}
-
-// muteTargets are the mute sheet's lines: what it mutes in words, and as murmur mute takes it.
-func (m *model) muteTargets(targets [][2]string) []item {
-	var out []item
-	for _, t := range targets {
-		out = append(out, item{section: "HOLD MESSAGES TO YOUR AGENTS FROM", text: t[0], hint: t[1],
-			run: func(m *model) tea.Cmd { return m.mute(t[1], t[0], "1h") }})
-	}
-	return out
-}
-
-// mute mutes who, which the outcome names as label says it: "Muted constellation Billing for an hour".
-func (m *model) mute(who, label, howLong string) tea.Cmd {
-	how := map[string]string{"1h": "for an hour", "24h": "for a day", "": "until you unmute"}[howLong]
-	return m.do(ipc.Request{Op: "mute", To: who, Text: howLong}, "Muted "+strings.ToLower(label[:1])+label[1:]+" "+how)
 }

@@ -27,7 +27,6 @@ const (
 	evSync     = "sync"     // a new instance asks the others for their laptops
 	evFrame    = "frame"    // a frame for laptops another instance holds
 	evChanged  = "changed"  // something changed in the store: read it again
-	evAnswer   = "answer"   // the answer to a message sent from a team page on another instance
 )
 
 // presence is a laptop as the instance holding it describes it.
@@ -119,13 +118,6 @@ func (h *Hub) listen(ctx context.Context) {
 			var what string
 			_ = json.Unmarshal(e.Data, &what)
 			h.onChanged(ctx, what)
-		case evAnswer:
-			var f protocol.Frame
-			if json.Unmarshal(e.Data, &f) == nil {
-				h.mu.Lock()
-				h.pageAnswerLocked(f)
-				h.mu.Unlock()
-			}
 		}
 	}
 }
@@ -134,7 +126,7 @@ func (h *Hub) listen(ctx context.Context) {
 // reconnects, any event published meanwhile was lost.
 func (h *Hub) resync(ctx context.Context) {
 	h.log.Info("bus reconnected: reading the store again")
-	for _, what := range []string{"settings", "announcements", "people"} {
+	for _, what := range []string{"settings", "people"} {
 		h.onChanged(ctx, what)
 	}
 	h.publish(ctx, evSync, nil, "")
@@ -145,8 +137,6 @@ func (h *Hub) onChanged(ctx context.Context, what string) {
 	switch what {
 	case "settings":
 		err = h.loadSettings(ctx)
-	case "announcements":
-		err = h.loadNews(ctx)
 	default:
 		err = h.reload(ctx)
 	}
@@ -342,15 +332,14 @@ func (h *Hub) reindex() *overlapIndex {
 	return x
 }
 
-// rosterLoop sends every laptop here the whole team whenever something changes, and tells the team pages open here,
-// so every laptop always holds a complete, consistent picture: a laptop's first roster already has its agents, as
-// the hub's checks do. Each laptop gets the whole team, so a roster costs the team's size times the laptops: rosters
-// go out at rosterRate at most, in turn, to the laptops that just connected first and to the team pages as to one
-// more laptop, and a big, busy team gets them every few seconds rather than in bursts that would take the CPU, memory
-// and network its messages need.
+// rosterLoop sends every laptop here the whole team whenever something changes, so every laptop always holds a
+// complete, consistent picture: a laptop's first roster already has its agents, as the hub's checks do. Each laptop gets
+// the whole team, so a roster costs the team's size times the laptops: rosters go out at rosterRate at most, in turn, to
+// the laptops that just connected first, and a big, busy team gets them every few seconds rather than in bursts that
+// would take the CPU, memory and network its messages need.
 func (h *Hub) rosterLoop(ctx context.Context) {
 	var (
-		queue []*link   // the laptops still to hand the newest roster to, in turn, and pagesTurn
+		queue []*link   // the laptops still to hand the newest roster to, in turn
 		stale time.Time // when something changed since it, if something did
 		built time.Time // when it was worked out, and how long that took
 		took  time.Duration
@@ -376,11 +365,7 @@ func (h *Hub) rosterLoop(ctx context.Context) {
 		for len(queue) > 0 && h.out.room(now) {
 			l := queue[0]
 			queue = queue[1:]
-			if l == pagesTurn {
-				h.out.spend(now, h.tellPages())
-			} else {
-				h.out.hand(l, now)
-			}
+			h.out.hand(l, now)
 		}
 		next := time.Hour
 		if len(queue) > 0 {
@@ -393,8 +378,8 @@ func (h *Hub) rosterLoop(ctx context.Context) {
 	}
 }
 
-// rosterRate is how many bytes of rosters a second this instance hands out at most, to its laptops and team pages
-// together, and twice that to laptops that have none yet; rosterBurst is how far ahead of it it may go at once.
+// rosterRate is how many bytes of rosters a second this instance hands out at most to its laptops, and twice that to
+// laptops that have none yet; rosterBurst is how far ahead of it it may go at once.
 //
 // ponytail: the whole team each time makes the rosters' cost grow with the square of the team. Rosters that carry
 // only who changed would make it linear: a protocol change, for teams of thousands.
@@ -403,43 +388,25 @@ const (
 	rosterBurst = rosterGap
 )
 
-// pagesTurn stands for the team pages in rosterLoop's queue: they hear of the newest roster in their turn, as one more
-// laptop, and what they send for it counts against rosterRate.
-var pagesTurn = &link{}
-
-// buildRoster works out the roster and the team pages' view of it, and lists who to hand it to: the laptops that just
-// said hello, and those still waiting for the last one, the team pages among them, first; then every other laptop
-// here, and the team pages.
+// buildRoster works out the roster, and lists who to hand it to: the laptops that just said hello, and those still
+// waiting for the last one, first; then every other laptop here.
 func (h *Hub) buildRoster(waiting []*link) []*link {
 	h.mu.Lock()
 	people, holders, s, version := h.rosterLocked(), h.holdersLocked(), h.settings, h.changes
-	queue, in := make([]*link, 0, len(h.links)+1), map[*link]bool{}
-	for _, list := range [][]*link{h.newLinks, waiting, slices.Collect(maps.Values(h.links)), {pagesTurn}} {
+	queue, in := make([]*link, 0, len(h.links)), map[*link]bool{}
+	for _, list := range [][]*link{h.newLinks, waiting, slices.Collect(maps.Values(h.links))} {
 		for _, l := range list {
-			here := l.gone.IsZero() && h.links[l.dev] == l
-			if l == pagesTurn {
-				here = len(h.streams) > 0
-			}
-			if here && !in[l] {
+			if here := l.gone.IsZero() && h.links[l.dev] == l; here && !in[l] {
 				in[l] = true
 				queue = append(queue, l)
 			}
 		}
 	}
 	h.newLinks = nil
-	var news []newsItem
-	if len(h.streams) > 0 {
-		news = h.newsLocked()
-	}
 	h.mu.Unlock()
 	// overlaps are worked out, and the roster encoded, without the lock: the hub keeps answering meanwhile
 	x := newIndex(holders, s)
 	h.index.Store(x)
-	if news == nil {
-		h.teamPage.Store(nil)
-	} else {
-		h.teamPage.Store(newTeamEvent(people, holders, news))
-	}
 	r := newRoster(people, x)
 	r.version = version
 	h.out.mu.Lock()
@@ -453,23 +420,6 @@ func later(a, b time.Time) time.Time {
 		return a
 	}
 	return b
-}
-
-// tellPages tells the team pages open here that the team changed, and says about how much they send for it.
-func (h *Hub) tellPages() int {
-	e := h.teamPage.Load()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for c := range h.streams {
-		select {
-		case c <- struct{}{}:
-		default: // it hasn't sent the last change yet, and sends the newest when it does
-		}
-	}
-	if e == nil {
-		return 0
-	}
-	return len(h.streams) * len(e.shared)
 }
 
 // handout is where rosters leave for the laptops here, at rosterRate. rosterLoop hands the newest one to each in turn,
@@ -494,13 +444,6 @@ func (o *handout) wait(now time.Time) time.Duration {
 	return o.paid.Sub(now) - rosterBurst
 }
 
-// spend counts n bytes against rosterRate.
-func (o *handout) spend(now time.Time, n int) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.spendLocked(now, n)
-}
-
 func (o *handout) spendLocked(now time.Time, n int) {
 	o.paid = later(o.paid, now).Add(time.Duration(n) * time.Second / rosterRate)
 }
@@ -523,7 +466,7 @@ func (o *handout) handLocked(l *link, now time.Time) {
 }
 
 // before hands a laptop the newest roster ahead of a message, when that roster has the sender's latest change (cause,
-// as h.changes counts them) and the laptop's roster doesn't: its console and its mutes see the sender as it was when
+// as h.changes counts them) and the laptop's roster doesn't: its console sees the sender as it was when
 // it sent. The roster goes ahead of the message in the laptop's connection.
 func (o *handout) before(l *link, cause uint64) {
 	if cause == 0 {

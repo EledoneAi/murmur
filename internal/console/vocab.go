@@ -21,10 +21,10 @@ type glyphs struct {
 	fuse, fuseHalf, fuseRest                 string
 	inTune, outOfTune, delivered, failed     string
 	second, stacked, detached, folder, also  string // places
-	h, hDash, v, vDash                       string // links
+	h, v                                     string // links
 	tl, bl, tee, bottomTee, cross, leftTee   string
 	logoLine, logoOff, sel, ellipsis, arrow  string
-	sendArrow, heldArrow                     string
+	sendArrow                                string
 	aside, answer                            string // a question by the way, and its answer
 }
 
@@ -34,8 +34,8 @@ var unicodeGlyphs = glyphs{
 	fuse: "━", fuseHalf: "╸", fuseRest: "─",
 	inTune: "≈", outOfTune: "×", delivered: "✓", failed: "×",
 	second: "²", stacked: "⟵", detached: "∅", folder: "⌂", also: "⊕",
-	h: "─", hDash: "┄", v: "│", vDash: "┆", tl: "╭", bl: "╰", tee: "┬", bottomTee: "┴", cross: "┼", leftTee: "├",
-	logoLine: "╭─┬─╮", logoOff: "╭┄┬┄╮", sel: "▌", ellipsis: "…", arrow: "─▸", sendArrow: "─▸", heldArrow: "┄⇢",
+	h: "─", v: "│", tl: "╭", bl: "╰", tee: "┬", bottomTee: "┴", cross: "┼", leftTee: "├",
+	logoLine: "╭─┬─╮", logoOff: "╭┄┬┄╮", sel: "▌", ellipsis: "…", arrow: "─▸", sendArrow: "─▸",
 	aside: "↝", answer: "↳",
 }
 
@@ -45,8 +45,8 @@ var asciiGlyphs = glyphs{
 	fuse: "=", fuseHalf: "-", fuseRest: ".",
 	inTune: "~", outOfTune: "x", delivered: "ok", failed: "x",
 	second: "'", stacked: "<-", detached: "@", folder: "~", also: "+",
-	h: "-", hDash: ".", v: "|", vDash: ":", tl: ",", bl: "`", tee: "+", bottomTee: "+", cross: "+", leftTee: "+",
-	logoLine: ",-+-.", logoOff: ",.+..", sel: ">", ellipsis: "~", arrow: "->", sendArrow: "->", heldArrow: "..>",
+	h: "-", v: "|", tl: ",", bl: "`", tee: "+", bottomTee: "+", cross: "+", leftTee: "+",
+	logoLine: ",-+-.", logoOff: ",.+..", sel: ">", ellipsis: "~", arrow: "->", sendArrow: "->",
 	aside: "~>", answer: "`-",
 }
 

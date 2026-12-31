@@ -20,24 +20,19 @@ import (
 // ---------------------------------------------------------------- history
 
 type histLine struct {
-	M       *protocol.Msg  `json:"m,omitempty"`
-	Done    string         `json:"done,omitempty"`
-	Handed  string         `json:"handed,omitempty"`
-	Outbox  *outMsg        `json:"outbox,omitempty"` // sent from here, not confirmed yet
-	Sent    string         `json:"sent,omitempty"`   // confirmed, or given up
-	Ask     *protocol.Msg  `json:"ask,omitempty"`    // waiting for this person's approval
-	Answer  string         `json:"answer,omitempty"` // and the verdict on it, by answerKey
-	Verdict string         `json:"verdict,omitempty"`
-	Mute    *mute          `json:"mute,omitempty"`
-	Unmute  string         `json:"unmute,omitempty"` // a mute's key
-	Held    *heldMsg       `json:"held,omitempty"`   // waiting for its agent to work again
-	Unheld  string         `json:"unheld,omitempty"` // and taken, by message id
-	Hooked  *hookedSession `json:"hooked,omitempty"` // a session learned from hooks
-	Gone    string         `json:"gone,omitempty"`   // and gone, by session key
-	Queued  *heldMsg       `json:"queued,omitempty"` // waiting for its session's next hook (Agent is the session key)
-	Took    *took          `json:"took,omitempty"`   // and taken, or dropped with its session
-	Failed  *failure       `json:"failed,omitempty"` // a message sent from here that failed
-	Aside   *aside         `json:"aside,omitempty"`  // a question by the way, as it stands now
+	M      *protocol.Msg  `json:"m,omitempty"`
+	Done   string         `json:"done,omitempty"`
+	Handed string         `json:"handed,omitempty"`
+	Outbox *outMsg        `json:"outbox,omitempty"` // sent from here, not confirmed yet
+	Sent   string         `json:"sent,omitempty"`   // confirmed, or given up
+	Held   *heldMsg       `json:"held,omitempty"`   // waiting for its agent to work again
+	Unheld string         `json:"unheld,omitempty"` // and taken, by message id
+	Hooked *hookedSession `json:"hooked,omitempty"` // a session learned from hooks
+	Gone   string         `json:"gone,omitempty"`   // and gone, by session key
+	Queued *heldMsg       `json:"queued,omitempty"` // waiting for its session's next hook (Agent is the session key)
+	Took   *took          `json:"took,omitempty"`   // and taken, or dropped with its session
+	Failed *failure       `json:"failed,omitempty"` // a message sent from here that failed
+	Aside  *aside         `json:"aside,omitempty"`  // a question by the way, as it stands now
 }
 
 // took is a message that left a session's queue.
@@ -84,22 +79,6 @@ func (d *Daemon) loadHistory() {
 			}
 			if h.Sent != "" {
 				delete(d.outbox, h.Sent)
-			}
-			if h.Ask != nil {
-				d.asks[h.Ask.ID] = *h.Ask
-			}
-			if h.Answer != "" {
-				id, _, _ := strings.Cut(h.Answer, "/")
-				delete(d.asks, id)
-				d.answers[h.Answer] = h.Verdict
-			}
-			if h.Mute != nil {
-				m := *h.Mute
-				d.mutes = slices.DeleteFunc(d.mutes, func(x mute) bool { return x.key() == m.key() })
-				d.mutes = append(d.mutes, m)
-			}
-			if h.Unmute != "" {
-				d.mutes = slices.DeleteFunc(d.mutes, func(x mute) bool { return x.key() == h.Unmute })
 			}
 			if h.Held != nil && !slices.ContainsFunc(d.held[h.Held.Agent], func(x heldMsg) bool { return x.Msg.ID == h.Held.Msg.ID }) {
 				d.held[h.Held.Agent] = append(d.held[h.Held.Agent], *h.Held)
@@ -168,15 +147,6 @@ func (d *Daemon) loadHistory() {
 		for _, o := range d.outbox {
 			_ = enc.Encode(histLine{Outbox: &o})
 		}
-		for _, m := range d.asks {
-			_ = enc.Encode(histLine{Ask: &m})
-		}
-		for k, v := range d.answers {
-			_ = enc.Encode(histLine{Answer: k, Verdict: v})
-		}
-		for _, m := range d.mutesLocked() {
-			_ = enc.Encode(histLine{Mute: &m})
-		}
 		for _, q := range d.held {
 			for _, h := range q {
 				_ = enc.Encode(histLine{Held: &h})
@@ -212,7 +182,7 @@ func (d *Daemon) loadHistory() {
 }
 
 // pruneLocked keeps what the daemon remembers about messages to those the history keeps: which it has seen, which
-// it handed over, which this person archived, and the verdicts on held ones. It also drops notes held for longer
+// it handed over, and which this person archived. It also drops notes held for longer
 // than a day, failures of a day ago, and questions by the way that haven't changed for a day.
 // ponytail: a copy of a message the history no longer keeps can reach its agent once more. Copies come only from
 // their sender's outbox, which gives up after a day: only a laptop getting a thousand messages a day would see it.
@@ -232,7 +202,6 @@ func (d *Daemon) pruneLocked() {
 	maps.DeleteFunc(d.seen, func(k string, _ bool) bool { return gone(k) })
 	maps.DeleteFunc(d.done, func(k string, _ bool) bool { return gone(k) })
 	maps.DeleteFunc(d.handed, func(k string, _ bool) bool { return gone(k) })
-	maps.DeleteFunc(d.answers, func(k, _ string) bool { return gone(k) })
 	maps.DeleteFunc(d.asides, func(_ string, a *aside) bool { // one still asking fails first: btwTick
 		return a.State != ipc.AsideAsking && time.Since(time.UnixMilli(a.Last)) > asideTTL
 	})

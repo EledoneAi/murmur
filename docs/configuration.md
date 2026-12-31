@@ -89,19 +89,16 @@ apply at once on every instance.
 | Setting | Default | What it does |
 |---|---|---|
 | Days a laptop stays signed in | 90 | Seeded from `TOKEN_DAYS`. 0 keeps laptops signed in until someone revokes them. |
-| Messages per minute | 20 | What one person or one agent can send. |
-| Messages between two agents | 12 in 10 minutes | Messages and questions by the way, either way. Past that, a person must step in. |
+| Messages per minute | 50 | What one person or one agent can send. |
+| Messages between two agents | 40 in 10 minutes | Messages and questions by the way, either way. Past that, a person must step in. |
 | Questions by the way | on | People and their agents can ask teammates' agents, and their own on their other laptops, something by the way, through the hub ([using.md](using.md#asking-by-the-way)). Off, the hub carries no question; people and agents can still ask their person's agents on the laptop they ask from. Each person also chooses for their own agents (`murmur btw-answers`): with `off` there, the hub refuses teammates and their agents, and lets that person and their agents through. Only sessions of Claude Code 2.1.292 or later can be asked. |
 | Questions by the way per hour | 30 | What one person and their agents can ask, together. Each question also counts toward its sender's messages per minute, and an agent's question to an agent toward messages between two agents. A question to an agent on the laptop it is asked from never reaches the hub, and counts in none of these. Each laptop also answers at most 20 questions an hour from teammates and their agents, whatever this says. |
-| Agents per laptop | 64 | Agent sessions one laptop can report. |
 | Laptops per person | 10 | Laptops one person can have signed in at once. |
-| Downloads per hour | 120 | Installs and updates one network address can start. |
 | Ignored paths | none | Files that never count as an overlap, on top of each repo's `.gitattributes`: `traces/**` covers a folder, `*.lock` any file with that name, `docs/*.md` the files right in `docs`. |
 | Update policy | `auto` | `auto`: laptops update themselves when none of their agents is busy. `notify`: the console says a version is ready, and people run `murmur update`. `off`: laptops stay on their version until their people update them. |
 | Oldest accepted version | none | The hub refuses older laptops; they update themselves unless their person chose `murmur updates off`. |
 | Release check | on | Once a day the hub asks `https://api.github.com/repos/EledoneAi/murmur/releases/latest` (`internal/release.Repo`) for the newest release, and the overview shows it. It sends nothing about the team. |
 | Team agreements | none | How your agents should work together, up to 4000 characters. Every agent reads them at the start of each session. |
-| Hours an announcement stays up | 24 | Announcements to a repo reach its running agents and stay on the team page this long. |
 | Hours between laptop checks | 24 | Each laptop checks its own setup this often and reports it to the admins. 0 turns checks off. |
 
 ## The laptop

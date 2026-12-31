@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -14,7 +13,6 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,7 +23,7 @@ import (
 )
 
 // Edge cases of the hub's web side: who may call what, sign-ins by provider, by email and by laptop, posts from
-// other sites, the settings admins can save, and what laptops can make the team page show.
+// other sites, and the settings admins can save.
 
 // cookieFor is a session cookie for email, signed by h for purpose and good for ttl.
 func cookieFor(h *Hub, purpose, email string, ttl time.Duration) *http.Cookie {
@@ -79,8 +77,8 @@ func TestEachAddressTakesItsOwnCredential(t *testing.T) {
 		"a forged session":           {Name: cookieName, Value: base64.RawURLEncoding.EncodeToString([]byte("session|alice@x.com|9999999999")) + ".AAAA"},
 	}
 	pages := [][2]string{
-		{"GET", "/api/me"}, {"GET", "/api/home"}, {"GET", "/api/team"}, {"GET", "/team/events"},
-		{"POST", "/api/devices/revoke"}, {"POST", "/api/cli/login"}, {"POST", "/team/send"},
+		{"GET", "/api/me"}, {"GET", "/api/home"},
+		{"POST", "/api/devices/revoke"}, {"POST", "/api/cli/login"},
 		{"GET", "/api/admin"}, {"GET", "/api/admin/people"}, {"GET", "/api/admin/laptops"}, {"GET", "/api/admin/settings"},
 		{"GET", "/api/admin/events"}, {"POST", "/api/admin/people/join"}, {"POST", "/api/admin/people/promote"},
 		{"POST", "/api/admin/people/demote"}, {"POST", "/api/admin/people/remove"}, {"POST", "/api/admin/people/restore"},
@@ -100,14 +98,12 @@ func TestEachAddressTakesItsOwnCredential(t *testing.T) {
 			t.Errorf("%s %s with alice's session: %d", p[0], p[1], got)
 		}
 	}
-	for _, p := range [][2]string{{"POST", "/api/revoke"}, {"GET", "/ws"}, {"GET", "/team/prs"}} {
+	for _, p := range [][2]string{{"POST", "/api/revoke"}, {"GET", "/ws"}} {
 		if got := knock(t, tm.url, p[0], p[1], nil, "tok-old"); got != http.StatusUnauthorized {
 			t.Errorf("%s %s with a revoked laptop: %d", p[0], p[1], got)
 		}
-		if p[1] != "/team/prs" { // which a page reads too
-			if got := knock(t, tm.url, p[0], p[1], session, ""); got != http.StatusUnauthorized {
-				t.Errorf("%s %s with a browser's session: %d", p[0], p[1], got)
-			}
+		if got := knock(t, tm.url, p[0], p[1], session, ""); got != http.StatusUnauthorized {
+			t.Errorf("%s %s with a browser's session: %d", p[0], p[1], got)
 		}
 	}
 	tm.h.mu.Lock()
@@ -375,9 +371,9 @@ func TestSignInComesBackToThisHub(t *testing.T) {
 	srv := httptest.NewServer(h.Handler())
 	defer srv.Close()
 	for next, want := range map[string]string{
-		"/team": "/team", "/cli/login?port=5555&state=s": "/cli/login?port=5555&state=s", "https://evil.example/": "/",
+		"/admin": "/admin", "/cli/login?port=5555&state=s": "/cli/login?port=5555&state=s", "https://evil.example/": "/",
 		"//evil.example/": "/", "/\\evil.example": "/", "/\t/evil.example": "/", "/\r\n/evil.example": "/", "javascript:alert(1)": "/",
-		"/.//evil.example": "/evil.example", "/%2F%2Fevil.example": "/%2F%2Fevil.example", "evil.example": "/", " /team": "/",
+		"/.//evil.example": "/evil.example", "/%2F%2Fevil.example": "/%2F%2Fevil.example", "evil.example": "/", " /admin": "/",
 		"http:/evil.example": "/", "/@evil.example": "/@evil.example",
 	} {
 		jar, _ := cookiejar.New(nil)
@@ -402,10 +398,8 @@ func TestSignInComesBackToThisHub(t *testing.T) {
 // changes nothing.
 func TestPagePostsFromAnotherSite(t *testing.T) {
 	tm := newTeam(t, Config{}, nil)
-	bob := connect(t, tm.url, "tok-bob", protocol.Agent{Name: "b1", Status: protocol.StatusIdle})
 	const form = "application/x-www-form-urlencoded"
 	posts := [][3]string{
-		{"/team/send", form, "to=bob%2Fb1&text=hi"},
 		{"/logout", form, ""},
 		{"/dev-login", form, "email=eve%40x.com"},
 		{"/api/devices/revoke", "text/plain", `{"id":"d-alice"}`},
@@ -441,7 +435,6 @@ func TestPagePostsFromAnotherSite(t *testing.T) {
 	if status, _ := tm.get(t, tm.alice, "/api/me"); status != http.StatusOK {
 		t.Fatal("a post from another site signed alice out")
 	}
-	bob.quiet(func(f protocol.Frame) bool { return f.T == protocol.FrameMsg })
 }
 
 // Behind https, every cookie the hub sets is Secure and HttpOnly, and the sign-in and session cookies are
@@ -517,11 +510,7 @@ func TestOriginAsBrowsersWriteIt(t *testing.T) {
 // Every post is read up to 256 KB: anything larger is refused and does nothing.
 func TestPostsAreCapped(t *testing.T) {
 	tm := newTeam(t, Config{}, nil)
-	alice := connect(t, tm.url, "tok-alice", protocol.Agent{Name: "a1", Status: protocol.StatusIdle})
 	pad := strings.Repeat("a", 300<<10)
-	if status, out := sendFrom(t, tm.bob, tm.url, "alice/a1", pad); status == http.StatusOK || out["ok"] == true {
-		t.Errorf("300 KB from the team page: %d %v", status, out)
-	}
 	for path, body := range map[string]string{
 		"/api/devices/revoke": `{"id":"d-bob","pad":"` + pad + `"}`,
 		"/cli/token":          `{"code":"x","verifier":"` + pad + `"}`,
@@ -542,7 +531,6 @@ func TestPostsAreCapped(t *testing.T) {
 	if revoked {
 		t.Fatal("a post over the cap revoked a laptop")
 	}
-	alice.quiet(func(f protocol.Frame) bool { return f.T == protocol.FrameMsg })
 }
 
 // Settings out of bounds are refused, naming the setting, and leave the team as it was.
@@ -553,8 +541,8 @@ func TestSettingsOutOfBounds(t *testing.T) {
 		field string
 		value any
 	}{
-		{"token_days", -1}, {"sends_per_minute", -5}, {"loop_max", 0}, {"loop_minutes", 0}, {"max_agents", 0}, {"max_laptops", 0},
-		{"max_laptops", 1 << 40}, {"downloads_per_hour", 0}, {"check_hours", -1}, {"announce_hours", 0},
+		{"token_days", -1}, {"sends_per_minute", -5}, {"loop_max", 0}, {"loop_minutes", 0}, {"max_laptops", 0},
+		{"max_laptops", 1 << 40}, {"check_hours", -1},
 		{"token_days", json.Number("99999999999999999999")}, {"loop_max", json.Number("1e30")},
 		{"min_version", "1.4"}, {"min_version", "1.4.0-rc.1"}, {"min_version", "1.4.0.0"}, {"min_version", "v"},
 		{"min_version", "20.0.3"}, {"min_version", "v2.0.4"}, {"min_version", "2.1.0"},
@@ -603,69 +591,6 @@ func TestOldestVersionNotPastTheHub(t *testing.T) {
 	if status, _ := dev.call(t, dev.alice, http.MethodPost, "/api/admin/settings", map[string]any{"min_version": "20.0.3"}, nil); status != http.StatusOK {
 		t.Fatalf("a dev hub: %d", status)
 	}
-}
-
-// The team page tells people's agents, pull requests and announcements apart by their names, and stops drawing on
-// two of the same (Svelte's keyed lists throw). The hub sends each name once: a person's two laptops can both run
-// b1, two sessions can share a pull request, one knowing its link and the other not, and two announcements to a
-// repo can come in the same millisecond.
-func TestTeamPageNamesEachOnce(t *testing.T) {
-	at := time.Now().Add(-time.Minute).Truncate(time.Millisecond)
-	tm := newTeam(t, Config{}, func(ctx context.Context, st store.Store) {
-		_ = st.PutDevice(ctx, store.Device{ID: "d-bob2", Email: "bob@x.com", TokenHash: hashToken("tok-bob2"), Created: time.Now()})
-		_ = st.Put(ctx, newsKey, mustJSON([]announcement{
-			{ID: "n1", From: "alice", Repo: "org/app", Text: "main is frozen", At: at},
-			{ID: "n2", From: "bob", Repo: "org/app", Text: "staging is down", At: at},
-			{ID: "n3", From: "bob", Repo: "org/web", Text: "deploys are paused", At: at},
-		}))
-	})
-	connect(t, tm.url, "tok-bob", protocol.Agent{Name: "b1", Repo: "org/app", PR: 5, PRURL: "https://github.com/org/app/pull/5",
-		Status: protocol.StatusBusy})
-	connect(t, tm.url, "tok-bob2", protocol.Agent{Name: "b1", Repo: "org/app", PR: 5, Status: protocol.StatusWaiting, Needs: "permission"})
-	connect(t, tm.url, "tok-alice", protocol.Agent{Name: "a1", Repo: "org/app", PR: 5, Status: protocol.StatusIdle})
-	check := func(v teamView) {
-		t.Helper()
-		keys := map[string]bool{}
-		once := func(k string) {
-			t.Helper()
-			if keys[k] {
-				t.Errorf("the page gets %s twice", k)
-			}
-			keys[k] = true
-		}
-		for _, p := range v.People {
-			once("person " + p.Handle)
-			for _, a := range p.Agents {
-				once("agent " + p.Handle + "/" + a.Name)
-			}
-		}
-		for _, pr := range v.PRs {
-			once("pull request " + pr.Name)
-		}
-		for _, n := range v.News {
-			once(fmt.Sprintf("announcement %d%s", n.At, n.Repo))
-		}
-		if len(v.News) != 3 {
-			t.Errorf("announcements: %+v", v.News)
-		}
-	}
-	s := openStream(t, tm.bob, tm.url)
-	v, _ := s.expect(func(v teamView) bool {
-		i := slices.IndexFunc(v.People, func(p protocol.Person) bool { return p.Handle == "alice" })
-		return i >= 0 && len(v.People[i].Agents) == 1 && slices.ContainsFunc(v.People, func(p protocol.Person) bool {
-			return p.Handle == "bob" && slices.ContainsFunc(p.Agents, func(a protocol.Agent) bool { return a.Needs != "" })
-		})
-	})
-	check(v)
-	if a, _ := agentIn(v, "bob/b1"); a.Needs != "permission" {
-		t.Errorf("the page shows the b1 that doesn't wait over the one that does: %+v", a)
-	}
-	_, body := tm.get(t, tm.bob, "/api/team")
-	v = teamView{}
-	if err := json.Unmarshal([]byte(body), &v); err != nil {
-		t.Fatal(err)
-	}
-	check(v)
 }
 
 // The install script and the front page name the hub by its PUBLIC_URL, never by what a request says it reached.

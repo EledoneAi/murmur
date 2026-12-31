@@ -2,10 +2,8 @@ package console
 
 import (
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +15,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// asideTeam is the demo team with a question by the way in every state: alice's own on their way to bob's reviewer
-// (bob reads its answer first), being answered by her api-9b, declined by carol; and dave's to alice's api-1a, idle two
-// hours, which waits for her go.
+// asideTeam is the demo team with a question by the way in every state: alice's own on their way to bob's reviewer,
+// being answered by her api-9b, and failed at carol's; and dave's to alice's api-1a, idle two hours, being answered.
 func asideTeam() ipc.Snapshot {
 	s := demoSnapshot(demoNow)
 	ago := func(d time.Duration) int64 { return demoNow.Add(-d).UnixMilli() }
@@ -27,13 +24,13 @@ func asideTeam() ipc.Snapshot {
 	a.Status, a.Needs, a.Since = protocol.StatusIdle, "", ago(2*time.Hour)
 	s.Asides = append(s.Asides,
 		ipc.Aside{Btw: protocol.Btw{ID: "w3", From: "alice", To: "bob/main-1", Question: "Is the retry limit read anywhere?",
-			Note: "answered; waits for bob to share it", At: ago(3 * time.Minute)}, Mine: true, State: ipc.AsideAsking},
+			Note: "being answered", At: ago(3 * time.Minute)}, Mine: true, State: ipc.AsideAsking},
 		ipc.Aside{Btw: protocol.Btw{ID: "w5", From: "alice", To: "carol/billing-2", Question: "Did the split land?",
-			Err: "carol declined the question", At: ago(4 * time.Minute)}, Mine: true, State: ipc.AsideFailed},
+			Err: "carol's laptop is offline", At: ago(4 * time.Minute)}, Mine: true, State: ipc.AsideFailed},
 		ipc.Aside{Btw: protocol.Btw{ID: "w4", From: "alice", To: "alice/api-9b", Question: "Which test fails?", At: ago(30 * time.Second)},
 			Mine: true, State: ipc.AsideRunning},
 		ipc.Aside{Btw: protocol.Btw{ID: "w6", From: "dave", To: "alice/api-1a", Question: "Are the OCR fixtures checked in?",
-			At: ago(20 * time.Second)}, State: ipc.AsideCold, Cold: 184_000},
+			At: ago(20 * time.Second)}, State: ipc.AsideRunning},
 	)
 	return s
 }
@@ -54,7 +51,7 @@ func TestAsk(t *testing.T) {
 		t.Fatalf("b opened %+v", m.thread)
 	}
 	text, _ := m.screen()
-	for _, want := range []string{"↝ by the way: main-1 won't see this", "ask B main-1  Stuck?", "bob reads the answer before it reaches you",
+	for _, want := range []string{"↝ by the way: main-1 won't see this", "ask B main-1  Stuck?", "A throwaway copy of its conversation answers, in a few seconds.",
 		"⏎ ask  ⇥ recipient  esc stop asking"} {
 		if !strings.Contains(ansi.Strip(text), want) {
 			t.Errorf("the composer doesn't say %q", want)
@@ -96,7 +93,7 @@ func TestAsk(t *testing.T) {
 	for i := range s.People[0].Agents {
 		s.People[0].Agents[i].Btw = ""
 	}
-	s.BtwAnswers, s.Said["api-9b"] = ipc.BtwOff, ""
+	s.BtwOff, s.Said["api-9b"] = true, ""
 	m = demo(110, 30, dark)
 	m.setSnap(s)
 	m.screen()
@@ -135,7 +132,7 @@ func btwTeam() ipc.Snapshot {
 	delete(s.Said, "api-2f")
 	delete(s.Said, "docs-2")
 	s.Said["web-2"] = ""
-	s.People[4].Agents = []protocol.Agent{{Name: "web-9", Repo: "acme/web", Status: protocol.StatusIdle, Btw: protocol.BtwApprove}}
+	s.People[4].Agents = []protocol.Agent{{Name: "web-9", Repo: "acme/web", Status: protocol.StatusIdle, Btw: protocol.BtwAuto}}
 	return s
 }
 
@@ -157,14 +154,14 @@ func agentOf(s *ipc.Snapshot, addr string) *protocol.Agent {
 // can be asked only on its own laptop, by its person.
 func TestAskable(t *testing.T) {
 	cases := []struct{ addr, why string }{
-		{"alice/api-9b", ""},  // approve, here
+		{"alice/api-9b", ""},  // auto, here
 		{"alice/web-4c", ""},  // auto, here
 		{"alice/api-1a", ""},  // mine, here
 		{"alice/infra-3", ""}, // nothing, here: this laptop asks it without the hub
 		{"alice/api-2f", ""},  // mine, on another laptop
 		{"alice/docs-2", "docs-2" + cantAsk},
 		{"alice/notes", codex},  // here: this laptop says why
-		{"bob/main-1", ""},      // approve
+		{"bob/main-1", ""},      // auto
 		{"carol/billing-2", ""}, // auto
 		{"carol/web-2", "web-2" + cantAsk},
 		{"dave/infra-1", "dave turned questions by the way off"},
@@ -199,7 +196,7 @@ func TestAskable(t *testing.T) {
 	}
 }
 
-// The inspector says who can ask an agent by the way, and how its answers come, or why it can't be asked, whole; the
+// The inspector says who can ask an agent by the way, or why it can't be asked, whole; the
 // plain mode's btw asks what the inspector says can be asked, and says why not otherwise.
 func TestWhoCanAsk(t *testing.T) {
 	m := demo(84, 40, dark)
@@ -207,14 +204,14 @@ func TestWhoCanAsk(t *testing.T) {
 	m.unfolded["quiet"] = true // docs-2 idles
 	m.screen()
 	for addr, want := range map[string]string{
-		"alice/api-9b":    "teammates and agents can ask it; you share answers",
-		"alice/web-4c":    "teammates and agents can ask it; answers go out on their own",
+		"alice/api-9b":    "teammates and agents can ask it",
+		"alice/web-4c":    "teammates and agents can ask it",
 		"alice/api-1a":    "only you and your agents can ask it; teammates' questions are off",
 		"alice/api-2f":    "only you and your agents can ask it; teammates' questions are off",
 		"alice/infra-3":   "only you and your agents on this laptop can ask it",
 		"alice/docs-2":    "docs-2" + cantAsk,
-		"bob/main-1":      "you and your agents can ask it; bob reads answers first",
-		"carol/billing-2": "you and your agents can ask it; answers come on their own",
+		"bob/main-1":      "you and your agents can ask it",
+		"carol/billing-2": "you and your agents can ask it",
 		"carol/web-2":     "web-2" + cantAsk,
 		"dave/infra-1":    "dave turned questions by the way off",
 	} {
@@ -334,7 +331,7 @@ func TestCantAsk(t *testing.T) {
 		"alice/notes":       codex,
 		"alice/web-4c":      "web-4c" + olderCC,
 		"alice/" + longName: longName + olderCC,
-		"bob/main-1":        "you and your agents can ask it; bob reads answers first",
+		"bob/main-1":        "you and your agents can ask it",
 		"carol/web-2":       "web-2" + cantAsk,
 	} {
 		if got := inspectorSays(m, addr); got != want {
@@ -390,59 +387,6 @@ func TestAskInThread(t *testing.T) {
 	}
 }
 
-// A teammate's answer held for you and a cold question join Needs you in its order; n reaches them, y and x settle
-// them, and the window's title counts them.
-func TestAsideNeeds(t *testing.T) {
-	m := demo(110, 32, dark)
-	m.setSnap(asideTeam())
-	var asked ipc.Request
-	m.heard = func(r ipc.Request) { asked = r }
-	m.screen()
-	var keys []string
-	for _, n := range m.board().needs {
-		keys = append(keys, n.key)
-	}
-	if want := "need:btw:w2 need:msg:m6 need:held:h1 need:btw:w6"; strings.Join(keys, " ") != want {
-		t.Fatalf("needs %v, want %s", keys, want)
-	}
-	if title := m.View().WindowTitle; title != "murmur · 4 need you" {
-		t.Fatalf("the title says %q", title)
-	}
-	press(m, "end", "n")
-	if m.selected != "need:btw:w2" {
-		t.Fatalf("n went to %s", m.selected)
-	}
-	press(m, "y") // the answer doesn't fit under the need: y opens it whole, and the next y shares it
-	if m.thread == nil || m.thread.focus != "w2" || asked.Op != "" {
-		t.Fatalf("y on a held answer not read: %+v, asked %+v", m.thread, asked)
-	}
-	m.screen()
-	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	if done := cmd().(doneMsg); asked.Op != "btw-approve" || asked.ID != "w2" || done.text != "Shared api-9b's answer with carol" {
-		t.Fatalf("y on a held answer: %+v, %+v", asked, done)
-	}
-	press(m, "esc", "n", "n", "n")
-	if m.selected != "need:btw:w6" {
-		t.Fatalf("n went to %s", m.selected)
-	}
-	text, _ := m.screen()
-	if !strings.Contains(ansi.Strip(text), "↳ idle 2h; its copy would read 184k tokens") {
-		t.Fatalf("the cold question doesn't unfold what it would cost:\n%s", ansi.Strip(text))
-	}
-	_, cmd = m.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if done := cmd().(doneMsg); asked.Op != "btw-decline" || asked.ID != "w6" || done.text != "Declined; dave is told" {
-		t.Fatalf("x on a cold question: %+v, %+v", asked, done)
-	}
-
-	// in the agent's thread, y settles the newest that waits for it: the cold question
-	m.selected = "agent:alice/api-1a"
-	press(m, "enter")
-	_, cmd = m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	if cmd(); asked.Op != "btw-approve" || asked.ID != "w6" {
-		t.Fatalf("y in the thread: %+v", asked)
-	}
-}
-
 // A person's asides are never messages: they link no agents, sit in no message list, and leave the board as it was.
 func TestAsidesAreNotMessages(t *testing.T) {
 	s := demoSnapshot(demoNow)
@@ -457,7 +401,7 @@ func TestAsidesAreNotMessages(t *testing.T) {
 	m.screen()
 	m.selected = "agent:dave/infra-1"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); len(msgs) != 0 {
+	if msgs := m.threadMsgs(); len(msgs) != 0 {
 		t.Fatalf("the thread counts asides as messages: %v", msgs)
 	}
 	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "A alice ↝ D infra-1  by the way") || strings.Contains(ansi.Strip(text), "No messages yet") {
@@ -466,8 +410,8 @@ func TestAsidesAreNotMessages(t *testing.T) {
 }
 
 // agentAsideTeam is the demo team with agents asking agents by the way: alice's api-9b asked bob's reviewer, and has
-// its answer; bob's reviewer asked alice's api-9b, whose answer waits for alice to share it; dave's ingest-1 asked
-// alice's docs-2, idle three hours, and the question waits for her go.
+// its answer; bob's reviewer asked alice's api-9b, and has its answer too; dave's ingest-1 asked alice's docs-2, idle
+// three hours, whose copy is answering.
 func agentAsideTeam() ipc.Snapshot {
 	s := demoSnapshot(demoNow)
 	ago := func(d time.Duration) int64 { return demoNow.Add(-d).UnixMilli() }
@@ -477,22 +421,19 @@ func agentAsideTeam() ipc.Snapshot {
 			Mine: true, State: ipc.AsideAnswered},
 		ipc.Aside{Btw: protocol.Btw{ID: "a2", From: "bob/main-1", To: "alice/api-9b", Question: "Which config keys does the rerun read? I'm checking each has a default.",
 			Answer: "billing.rerun.enabled, billing.retry_limit and billing.certifier; only retry_limit has no default.", Tokens: 48_100,
-			At: ago(50 * time.Second)}, State: ipc.AsideHeld},
+			At: ago(50 * time.Second)}, State: ipc.AsideAnswered},
 		ipc.Aside{Btw: protocol.Btw{ID: "a3", From: "dave/ingest-1", To: "alice/docs-2", Question: "Does the API guide document the rerun queue's endpoints?",
-			At: ago(15 * time.Second)}, State: ipc.AsideCold, Cold: 162_000},
+			At: ago(15 * time.Second)}, State: ipc.AsideRunning},
 	)
 	return s
 }
 
 // An agent's question by the way reads as that agent asking: in the asking agent's thread, the asked agent's and their
-// constellation's, in the asker's voice. It links the two on the board as a message would, dashed while it waits for
-// you; Needs you names the agent and its person, and the inspector lists what an agent asked as well as what it was
-// asked.
+// constellation's, in the asker's voice. It links the two on the board as a message would, and the inspector
+// lists what an agent asked as well as what it was asked.
 func TestAgentAsides(t *testing.T) {
 	m := demo(110, 40, dark)
 	m.setSnap(agentAsideTeam())
-	var asked ipc.Request
-	m.heard = func(r ipc.Request) { asked = r }
 	m.screen()
 	b := m.board()
 	ingest, docs := b.find("dave/ingest-1"), b.find("alice/docs-2")
@@ -500,28 +441,6 @@ func TestAgentAsides(t *testing.T) {
 	if gr == nil || gr != b.groupOf(docs) {
 		t.Fatal("dave's ingest-1 asked alice's docs-2 by the way, and isn't in touch with it")
 	}
-	for _, l := range gr.links {
-		if x, y := gr.members[l.a], gr.members[l.b]; (x == ingest || y == ingest) && !l.held {
-			t.Fatalf("the question that waits for alice's go draws a solid link: %+v", l)
-		}
-	}
-	n := b.needs[slices.IndexFunc(b.needs, func(n need) bool { return n.key == "need:btw:a2" })]
-	if got := needSentence(n); got != "bob's agent main-1 asked your api-9b by the way; the answer waits for you" {
-		t.Fatalf("the need says %q", got)
-	}
-	m.selected = "need:btw:a2"
-	text, _ := m.screen()
-	if !strings.Contains(ansi.Strip(text), "B main-1 ↝ 9b        by the way “Which config keys") {
-		t.Fatalf("Needs you doesn't name the asking agent and its person:\n%s", ansi.Strip(text))
-	}
-	press(m, "y")
-	m.screen()
-	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	if done := cmd().(doneMsg); asked.Op != "btw-approve" || asked.ID != "a2" || done.text != "Shared api-9b's answer with bob's agent main-1" {
-		t.Fatalf("y on an agent's held answer: %+v, %+v", asked, done)
-	}
-	m.thread = nil
-
 	// the asker's thread has it, in the asker's voice; the asked agent's too
 	m.selected = "agent:dave/ingest-1"
 	press(m, "enter")
@@ -531,8 +450,8 @@ func TestAgentAsides(t *testing.T) {
 	m.thread = nil
 	m.selected = "agent:bob/main-1"
 	press(m, "space")
-	text, _ = m.screen()
-	for _, want := range []string{"↝ asked A api-9b now · answer held for you “", "↝ A api-9b 2m · answered “", "↝ you 6m · answered “"} {
+	text, _ := m.screen()
+	for _, want := range []string{"↝ asked A api-9b now · answered “", "↝ A api-9b 2m · answered “", "↝ you 6m · answered “"} {
 		if !strings.Contains(ansi.Strip(text), want) {
 			t.Errorf("bob's reviewer's inspector doesn't say %q:\n%s", want, ansi.Strip(text))
 		}
@@ -580,7 +499,7 @@ func TestAgentAsideDelivered(t *testing.T) {
 	m.screen()
 	m.selected = "agent:alice/api-9b"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "bw-a1" }) {
+	if msgs := m.threadMsgs(); slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "bw-a1" }) {
 		t.Fatal("the thread shows the delivered answer as a message")
 	}
 	if got := strings.Join(changes(s, next, demoNow), "\n"); strings.Contains(got, "Message from bob/main-1") {
@@ -611,7 +530,7 @@ func TestAsideAnswerHidesNoMessage(t *testing.T) {
 	m.screen()
 	m.selected = "agent:alice/api-9b"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); !slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "m-yes" }) {
+	if msgs := m.threadMsgs(); !slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "m-yes" }) {
 		t.Fatal("the thread leaves out bob's reviewer's message")
 	}
 	if !slices.ContainsFunc(m.board().needs, func(n need) bool { return n.key == "need:failed:m-yes2" }) {
@@ -622,23 +541,16 @@ func TestAsideAnswerHidesNoMessage(t *testing.T) {
 	}
 }
 
-// The plain mode says agents asking: yours, and teammates' agents asking yours, with the need numbers y and x take.
+// The plain mode says agents asking: yours, and teammates' agents asking yours.
 func TestPlainAgentAsides(t *testing.T) {
 	old := demoSnapshot(demoNow)
 	next := agentAsideTeam()
 	next.Asides[len(old.Asides)].Answer, next.Asides[len(old.Asides)].State = "", ipc.AsideAsking // a1, on its way
 	got := strings.Join(changes(old, next, demoNow), "\n")
-	b := buildBoard(next, demoNow, scopeAll)
-	nth := func(key string) string {
-		return strconv.Itoa(slices.IndexFunc(b.needs, func(n need) bool { return n.key == key }) + 1)
-	}
 	for _, want := range []string{
 		"Your api-9b asked bob/main-1 by the way: Did your review find anything that blocks the rerun?",
-		"bob's agent main-1 asked your api-9b by the way; the answer waits for you: y " + nth("need:btw:a2") + " shares it, x " +
-			nth("need:btw:a2") + " drops it.",
-		"   Answer: billing.rerun.enabled, billing.retry_limit and billing.certifier; only retry_limit has no default.",
-		"dave's agent ingest-1 asked your docs-2 by the way, idle long; its copy would read 162k tokens: y " + nth("need:btw:a3") +
-			" lets it run, x " + nth("need:btw:a3") + " declines it.",
+		"Your api-9b answered bob's agent main-1 by the way: billing.rerun.enabled, billing.retry_limit and billing.certifier; only retry_limit has no default.",
+		"dave's agent ingest-1 asked your docs-2 by the way: Does the API guide document the rerun queue's endpoints?",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the changes don't say %q:\n%s", want, got)
@@ -653,17 +565,10 @@ func TestPlainAgentAsides(t *testing.T) {
 		t.Errorf("the answer to your agent isn't said:\n%s", got)
 	}
 
-	fake := func(ipc.Request) (ipc.Reply, error) { return ipc.Reply{OK: true}, nil }
-	if reply, _ := command(next, "needs", demoNow, fake); !strings.Contains(reply, nth("need:btw:a2")+". bob's agent main-1 asked your api-9b by the way; the answer waits for you, waiting") {
-		t.Errorf("needs says:\n%s", reply)
-	}
-	if reply, _ := command(next, "x "+nth("need:btw:a3"), demoNow, fake); reply != "Declined; dave's agent ingest-1 is told." {
-		t.Errorf("x on an agent's cold question: %q", reply)
-	}
 	failed := agentAsideTeam()
-	failed.Asides[len(old.Asides)+2].State, failed.Asides[len(old.Asides)+2].Err = ipc.AsideFailed, "alice declined the question"
-	if got := strings.Join(changes(agentAsideTeam(), failed, demoNow), "\n"); got != "dave's agent ingest-1 asked your docs-2 by the way and got no answer: alice declined the question." {
-		t.Errorf("a declined agent's question: %q", got)
+	failed.Asides[len(old.Asides)+2].State, failed.Asides[len(old.Asides)+2].Err = ipc.AsideFailed, "murmur restarted before the copy answered; ask again"
+	if got := strings.Join(changes(agentAsideTeam(), failed, demoNow), "\n"); got != "dave's agent ingest-1 asked your docs-2 by the way and got no answer: murmur restarted before the copy answered; ask again." {
+		t.Errorf("an agent's failed question: %q", got)
 	}
 }
 
@@ -689,8 +594,8 @@ func TestBtwCallIsTalk(t *testing.T) {
 	}
 }
 
-// Asides fit the screen at every size, in ASCII too: a selected one unfolded in Needs you, the composer asking, the
-// thread with every state, agents asking too.
+// Asides fit the screen at every size, in ASCII too: the composer asking, the thread with every state, agents asking
+// too.
 func TestAsidesFit(t *testing.T) {
 	for _, g := range []glyphs{unicodeGlyphs, asciiGlyphs} {
 		for _, size := range [][2]int{{40, 10}, {60, 24}, {84, 30}, {110, 12}, {160, 50}} {
@@ -701,18 +606,10 @@ func TestAsidesFit(t *testing.T) {
 			s.Asides = append(s.Asides, agentAsideTeam().Asides[len(demoSnapshot(demoNow).Asides):]...)
 			m.setSnap(s)
 			m.screen()
-			for _, sel := range []string{"need:btw:w2", "need:btw:w6", "need:btw:a2", "need:btw:a3"} {
-				m.selected = sel
-				fits(t, m, w, h, sel)
-			}
-			for _, sel := range []string{"need:btw:w2", "need:btw:a2"} { // its answer, whole, in the thread
-				m.selected = sel
-				press(m, "y")
-				fits(t, m, w, h, "reading "+sel)
-				press(m, "y")
-				fits(t, m, w, h, "reading on "+sel)
-				m.thread = nil
-			}
+			m.selected = "agent:alice/api-9b"
+			press(m, "enter")
+			fits(t, m, w, h, "api-9b's thread")
+			m.thread = nil
 			m.selected = "agent:bob/main-1"
 			press(m, "b")
 			fits(t, m, w, h, "asking bob/main-1")
@@ -736,7 +633,7 @@ func fits(t *testing.T, m *model, w, h int, where string) {
 	}
 }
 
-// The plain mode says asides as they change, numbers the ones that wait for you, and asks with btw.
+// The plain mode says asides as they change, and asks with btw.
 func TestPlainAsides(t *testing.T) {
 	old := demoSnapshot(demoNow)
 	old.Asides = []ipc.Aside{{Btw: protocol.Btw{ID: "w1", From: "alice", To: "bob/main-1", Question: "What's left?", At: demoNow.UnixMilli()},
@@ -746,20 +643,15 @@ func TestPlainAsides(t *testing.T) {
 	got := strings.Join(changes(old, next, demoNow), "\n")
 	for _, want := range []string{
 		"bob's agent main-1 answered: Two things: the shadow flag still defaults to on, and nothing reads the retry limit. I'm checking certifier.go next. (41k tokens read).",
-		"carol asked your api-9b by the way; the answer waits for you: y 2 shares it, x 2 drops it.",
-		"   Question: Does rerun.go still call the old certifier?",
-		"   Answer: Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.",
-		"You asked bob/main-1 by the way: Is the retry limit read anywhere?\nYour question by the way to bob/main-1: answered; waits for bob to share it.",
-		"carol's agent billing-2 couldn't answer your question by the way: carol declined the question.",
+		"Your api-9b answered carol by the way: Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.",
+		"You asked bob/main-1 by the way: Is the retry limit read anywhere?\nYour question by the way to bob/main-1: being answered.",
+		"carol's agent billing-2 couldn't answer your question by the way: carol's laptop is offline.",
 		"You asked alice/api-9b by the way: Which test fails?\nYour question by the way to alice/api-9b: being answered by a copy of its conversation.",
-		"dave asked your api-1a by the way, idle long; its copy would read 184k tokens: y 5 lets it run, x 5 declines it.",
+		"dave asked your api-1a by the way: Are the OCR fixtures checked in?",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the changes don't say %q:\n%s", want, got)
 		}
-	}
-	if strings.Contains(got, "Needs you: carol asked") {
-		t.Errorf("a held answer is said twice:\n%s", got)
 	}
 
 	s := asideTeam()
@@ -776,24 +668,10 @@ func TestPlainAsides(t *testing.T) {
 	if reply, _ := command(s, "btw dave/infra-1 hi", demoNow, fake); reply != "Not asked: dave turned questions by the way off." || asked.Op != "" {
 		t.Fatalf("btw to an agent that can't be asked: %q", reply)
 	}
-	b := buildBoard(s, demoNow, scopeAll)
-	nth := func(key string) string { // the need's number, as needs says it
-		return strconv.Itoa(slices.IndexFunc(b.needs, func(n need) bool { return n.key == key }) + 1)
-	}
-	if reply, _ := command(s, "y "+nth("need:btw:w2"), demoNow, fake); reply != "Shared api-9b's answer with carol." || asked.Op != "btw-approve" || asked.ID != "w2" {
-		t.Fatalf("y on a held answer: %q, asked %+v", reply, asked)
-	}
-	if reply, _ := command(s, "x "+nth("need:btw:w6"), demoNow, fake); reply != "Declined; dave is told." || asked.Op != "btw-decline" || asked.ID != "w6" {
-		t.Fatalf("x on a cold question: %q, asked %+v", reply, asked)
-	}
-	if reply, _ := command(s, "needs", demoNow, fake); !strings.Contains(reply, "carol asked your api-9b by the way; the answer waits for you, waiting") ||
-		!strings.Contains(reply, "   Answer: Yes, once") {
-		t.Fatalf("needs says:\n%s", reply)
-	}
 	if reply, _ := command(s, "help", demoNow, fake); !strings.Contains(reply, "btw AGENT QUESTION") {
 		t.Fatal("help doesn't list btw")
 	}
-	if text := strings.Join(summary(s, demoNow), "\n"); !strings.Contains(text, "Your question by the way to bob/main-1 (answered; waits for bob to share it): Is the retry limit read anywhere?") ||
+	if text := strings.Join(summary(s, demoNow), "\n"); !strings.Contains(text, "Your question by the way to bob/main-1 (being answered): Is the retry limit read anywhere?") ||
 		!strings.Contains(text, "It last said: The rerun passes locally") {
 		t.Fatalf("the summary says:\n%s", text)
 	}
@@ -805,115 +683,5 @@ func TestTokens(t *testing.T) {
 		if got := tokens(n); got != want {
 			t.Errorf("tokens(%d) = %q, want %q", n, got, want)
 		}
-	}
-}
-
-// longAnswerTeam is asideTeam with an answer held for alice that is taller than a small screen.
-func longAnswerTeam() ipc.Snapshot {
-	s := asideTeam()
-	i := slices.IndexFunc(s.Asides, func(a ipc.Aside) bool { return a.ID == "w2" })
-	var parts []string
-	for n := 1; n <= 12; n++ {
-		parts = append(parts, fmt.Sprintf("Step %d: billing/rerun.go:%d still calls Rerun() through the alias, and certifier.go reads it once more.", n, 80+n))
-	}
-	s.Asides[i].Answer = strings.Join(parts, "\n") + "\nLast: the deploy key is in the vault, not here."
-	return s
-}
-
-// y shares an answer only once all of it has been on screen. In Needs you, an answer that fits whole under the need
-// is shared at once; a longer one opens in its thread, scrolled to it, and the next y shares it. One taller than the
-// screen opens at its first line: y scrolls on to what you haven't had on screen, and shares once you have had all of
-// it. Cold questions run at once, as before.
-func TestReadBeforeShare(t *testing.T) {
-	var asked ipc.Request
-	heard := func(m *model) { m.heard = func(r ipc.Request) { asked = r } }
-
-	s := asideTeam()
-	i := slices.IndexFunc(s.Asides, func(a ipc.Aside) bool { return a.ID == "w2" })
-	s.Asides[i].Answer = "Yes, once, through the alias."
-	m := demo(110, 32, dark)
-	heard(m)
-	m.setSnap(s)
-	m.screen()
-	m.selected = "need:btw:w2"
-	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "↳ “Yes, once, through the alias.”") || !strings.Contains(ansi.Strip(text), "y share  x drop") {
-		t.Fatalf("a short answer doesn't show whole with y share:\n%s", ansi.Strip(text))
-	}
-	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"}); cmd == nil || m.thread != nil {
-		t.Fatal("y doesn't share an answer shown whole")
-	} else if cmd(); asked.Op != "btw-approve" || asked.ID != "w2" {
-		t.Fatalf("y asked %+v", asked)
-	}
-
-	asked = ipc.Request{}
-	m = demo(84, 24, dark)
-	heard(m)
-	m.setSnap(longAnswerTeam())
-	m.screen()
-	m.selected = "need:btw:w2"
-	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "y read  x drop") {
-		t.Fatalf("Needs you offers to share an answer it cuts:\n%s", ansi.Strip(text))
-	}
-	press(m, "y")
-	seen, _ := m.screen()
-	if m.thread == nil || !strings.Contains(ansi.Strip(seen), "↳ Step 1: billing/rerun.go:81") || asked.Op != "" {
-		t.Fatalf("y doesn't open the answer at its start:\n%s", ansi.Strip(seen))
-	}
-	for n := 0; asked.Op == "" && n < 10; n++ {
-		_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-		if cmd != nil {
-			cmd()
-			break
-		}
-		text, _ := m.screen()
-		seen += ansi.Strip(text)
-	}
-	if asked.Op != "btw-approve" || asked.ID != "w2" {
-		t.Fatalf("y never shared: %+v", asked)
-	}
-	if !strings.Contains(seen, "Last: the deploy key is in the vault") || !strings.Contains(seen, "Step 12") {
-		t.Fatal("shared before the end of the answer was on screen")
-	}
-}
-
-// Keys show only under what y and x settle: in a thread opened from the board, the newest of what waits for you,
-// never the others.
-func TestThreadKeysOnlyWhereTheyAct(t *testing.T) {
-	m := demo(110, 48, dark)
-	m.setSnap(asideTeam())
-	var asked ipc.Request
-	m.heard = func(r ipc.Request) { asked = r }
-	m.screen()
-	m.selected = "agent:alice/api-1a"
-	press(m, "enter")
-	text := ansi.Strip(must(m.screen()))
-	if strings.Count(text, "y go   x decline") != 1 || strings.Contains(text, "y share") || strings.Contains(text, "y let through") {
-		t.Fatalf("keys under what they don't settle:\n%s", text)
-	}
-	_, cmd := m.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	if cmd(); asked.Op != "btw-approve" || asked.ID != "w6" {
-		t.Fatalf("y settled %+v", asked)
-	}
-}
-
-func must(text string, _ []line) string { return text }
-
-// The plain mode says a held answer whole wherever it numbers it for y: as it comes, in needs, and in what it says
-// first.
-func TestPlainSaysHeldAnswersWhole(t *testing.T) {
-	s := longAnswerTeam()
-	i := slices.IndexFunc(s.Asides, func(a ipc.Aside) bool { return a.ID == "w2" })
-	whole := "   Answer: " + oneLine(s.Asides[i].Answer)
-	if got := strings.Join(summary(s, demoNow), "\n"); !strings.Contains(got, whole) {
-		t.Fatalf("the summary doesn't say the answer whole:\n%s", got)
-	}
-	fake := func(ipc.Request) (ipc.Reply, error) { return ipc.Reply{OK: true}, nil }
-	if reply, _ := command(s, "needs", demoNow, fake); !strings.Contains(reply, whole) {
-		t.Fatalf("needs doesn't say the answer whole:\n%s", reply)
-	}
-	before := longAnswerTeam()
-	before.Asides = slices.DeleteFunc(before.Asides, func(a ipc.Aside) bool { return a.ID == "w2" })
-	if got := strings.Join(changes(before, s, demoNow), "\n"); !strings.Contains(got, whole) {
-		t.Fatalf("the changes don't say the answer whole:\n%s", got)
 	}
 }

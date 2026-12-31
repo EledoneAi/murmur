@@ -1,48 +1,5 @@
 // What the hub answers, as it sends it. Everything that came from a laptop is text and only ever drawn as text.
 
-export type Agent = {
-  name: string
-  repo?: string
-  branch?: string
-  title?: string
-  pr?: number
-  pr_url?: string
-  app?: string // vscode, desktop or sdk; empty in a terminal
-  status: 'busy' | 'idle' | 'waiting' | 'shell' | string
-  needs?: string // permission or input, when it waits for its person
-  since?: number // unix ms of the last status change
-  doing?: string
-  kinds?: string // the kinds of its last tool calls, oldest first: r read, e edit, x run, w web, s subagent, m message
-  loop?: boolean
-  context?: number // percent of its context window
-  added?: number
-  deleted?: number
-  changed?: number
-  base?: string
-  detached?: string
-  op?: string
-  dir?: string
-  also?: string[]
-}
-
-export type Person = { handle: string; name?: string; online: boolean; colour: number; agents?: Agent[] }
-
-export type PullRequest = {
-  name: string; number?: number; url?: string; title?: string; person: string; agent: string
-  repo?: string; branch?: string; since?: number; review: string
-}
-
-export type News = { from: string; repo: string; text: string; at: number; until: number }
-
-export type Team = {
-  me: string
-  people: Person[] // people with a waiting agent first
-  prs: PullRequest[]
-  mine: string[] // your running agents, which you can ask to review
-  repos: string[]
-  news: News[]
-}
-
 export type Me = { handle: string; name?: string; email: string; admin: boolean; colour: number; version: string }
 
 // SignIn is what a signed-out visitor needs to sign in.

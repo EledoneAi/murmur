@@ -67,7 +67,7 @@ func (h *Hub) askLocked(l *link, b *protocol.Btw, agent string, id bool) (why st
 		return "the question is empty"
 	case utf8.RuneCountInString(b.Question) > protocol.MaxBtwQuestion:
 		return fmt.Sprintf("the question is %d characters; the limit is %d", utf8.RuneCountInString(b.Question), protocol.MaxBtwQuestion)
-	case strings.HasPrefix(person, protocol.RepoAddress), person == "", asked == "":
+	case person == "", asked == "":
 		return "questions by the way go to one agent, like bob/main-1"
 	case agent != "" && !slices.ContainsFunc(l.agents, func(a protocol.Agent) bool { return a.Name == agent }):
 		return "your session is not on murmur yet; ask again in a few seconds"

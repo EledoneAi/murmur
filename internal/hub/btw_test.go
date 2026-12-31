@@ -164,13 +164,13 @@ func TestBtw(t *testing.T) {
 	var logs lockedBuffer
 	h, url := btwHub(t, nil, &logs)
 	alice := carrier(t, url, "tok-alice", protocol.Agent{Name: "a1", Status: protocol.StatusBusy})
-	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Status: protocol.StatusBusy, Btw: protocol.BtwApprove})
-	carol := carrier(t, url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwApprove})
+	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Status: protocol.StatusBusy, Btw: protocol.BtwAuto})
+	carol := carrier(t, url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwAuto})
 	if !slices.Equal(alice.welcome.Can, []string{protocol.CanBtw}) {
 		t.Fatalf("the welcome doesn't say the hub carries questions by the way: %q", alice.welcome.Can)
 	}
 	runs(t, h, "carol", "c1")
-	alice.askable("bob/b1", protocol.BtwApprove)
+	alice.askable("bob/b1", protocol.BtwAuto)
 
 	alice.send(protocol.Frame{T: protocol.FrameBtw, Btw: &protocol.Btw{ID: "q1", From: "bob", To: " Bob/b1 ",
 		Question: "what are you stuck on?", Answer: "made up"}})
@@ -216,8 +216,8 @@ func TestBtwRefused(t *testing.T) {
 	h, url := btwHub(t, nil, nil)
 	alice := carrier(t, url, "tok-alice", protocol.Agent{Name: "a1"})
 	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto}, protocol.Agent{Name: "b2"})
-	bob2 := carrier(t, url, "tok-bob2", protocol.Agent{Name: "b3", Btw: protocol.BtwApprove})
-	carol := connect(t, url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwApprove}) // an older murmur
+	bob2 := carrier(t, url, "tok-bob2", protocol.Agent{Name: "b3", Btw: protocol.BtwAuto})
+	carol := connect(t, url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwAuto}) // an older murmur
 	runs(t, h, "bob", "b2")
 	runs(t, h, "bob", "b3")
 	runs(t, h, "carol", "c1")
@@ -228,7 +228,7 @@ func TestBtwRefused(t *testing.T) {
 		{"q1", "bob/b1", " \n ", "the question is empty"},
 		{"q2", "bob/b1", strings.Repeat("é", protocol.MaxBtwQuestion+1), "the question is 2001 characters; the limit is 2000"},
 		{"q3", "bob", "hi", "like bob/main-1"},
-		{"q4", " Repo:org/app", "hi", "like bob/main-1"},
+		{"q4", " Repo:org/app", "hi", `nobody called "repo:org"`},
 		{"q5", "erin/e1", "hi", `nobody called "erin"`},
 		{"q6", "dave/d1", "hi", `nobody called "dave"`},
 		{"q7", "bob/b9", "hi", "bob/b9 is not running"},
@@ -260,7 +260,7 @@ func TestBtwRefused(t *testing.T) {
 	carol.ask("q12", "bob/b1", "hi")
 	carol.quiet(isBtw)
 	bob.quiet(isBtw)
-	bob2 = carrier(t, url, "tok-bob2", protocol.Agent{Name: "b3", Btw: protocol.BtwApprove})
+	bob2 = carrier(t, url, "tok-bob2", protocol.Agent{Name: "b3", Btw: protocol.BtwAuto})
 	alice.ask("q13", "bob/b3", "hi")
 	if q := bob2.question("q13"); q.From != "alice" || q.Question != "hi" {
 		t.Fatalf("once bob's laptop is back: %+v", q)
@@ -273,7 +273,7 @@ func TestBtwAnswerRouting(t *testing.T) {
 	h, url := btwHub(t, nil, nil)
 	alice := carrier(t, url, "tok-alice")
 	bob := carrier(t, url, "tok-bob")
-	bob2 := carrier(t, url, "tok-bob2", protocol.Agent{Name: "b2", Btw: protocol.BtwApprove})
+	bob2 := carrier(t, url, "tok-bob2", protocol.Agent{Name: "b2", Btw: protocol.BtwAuto})
 	carol := carrier(t, url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwAuto})
 	runs(t, h, "carol", "c1")
 	runs(t, h, "bob", "b2")
@@ -362,7 +362,7 @@ func TestBtwLimits(t *testing.T) {
 func TestBtwRefusedNotCounted(t *testing.T) {
 	h, url := btwHub(t, func(s *Settings) { s.BtwPerHour = 1 }, nil)
 	alice := carrier(t, url, "tok-alice")
-	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove}, protocol.Agent{Name: "b2", Btw: protocol.BtwMine})
+	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto}, protocol.Agent{Name: "b2", Btw: protocol.BtwMine})
 	runs(t, h, "bob", "b2")
 	alice.ask("q1", "bob/b2", "hi")
 	if a := alice.answer("q1"); !strings.Contains(a.Err, "doesn't take questions by the way") {
@@ -374,7 +374,7 @@ func TestBtwRefusedNotCounted(t *testing.T) {
 	if a := alice.answer("q2"); !strings.Contains(a.Err, "laptop is away") {
 		t.Fatalf("away: %+v", a)
 	}
-	bob = carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove})
+	bob = carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto})
 	runs(t, h, "bob", "b1")
 	alice.ask("q3", "bob/b1", "hi")
 	bob.question("q3")
@@ -426,11 +426,11 @@ func seen(t *testing.T, h *Hub, dev string) {
 func TestBtwAcrossInstances(t *testing.T) {
 	one, two := twoInstances(t)
 	alice := carrier(t, one.url, "tok-alice")
-	bob := carrier(t, two.url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove})
-	carol := connect(t, two.url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwApprove}) // an older murmur
+	bob := carrier(t, two.url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto})
+	carol := connect(t, two.url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwAuto}) // an older murmur
 	runs(t, one.h, "bob", "b1")
 	runs(t, one.h, "carol", "c1")
-	alice.askable("bob/b1", protocol.BtwApprove, "carol/c1", "")
+	alice.askable("bob/b1", protocol.BtwAuto, "carol/c1", "")
 
 	alice.ask("q1", "bob/b1", "what are you stuck on?")
 	q := bob.question("q1")
@@ -453,7 +453,7 @@ func TestBtwAcrossInstances(t *testing.T) {
 	carol.quiet(isBtw)
 
 	_ = carol.c.CloseNow() // carol updates
-	carol = carrier(t, two.url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwApprove})
+	carol = carrier(t, two.url, "tok-carol", protocol.Agent{Name: "c1", Btw: protocol.BtwAuto})
 	alice.ask("q3", "bob/b1", "and now?")
 	q = bob.question("q3")
 	carol.reply(q, protocol.Btw{Answer: "not from me"})
@@ -470,7 +470,7 @@ func TestBtwAcrossInstances(t *testing.T) {
 	alice.ask("q4", "bob/b1", "done yet?")
 	q = bob.question("q4")
 	_ = bob.c.CloseNow()
-	bob = carrier(t, one.url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove})
+	bob = carrier(t, one.url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto})
 	bob.reply(q, protocol.Btw{Answer: "yes"})
 	if a := alice.answer("q4"); a.Answer != "yes" || a.To != "bob/b1" {
 		t.Fatalf("answer from the instance bob moved to: %+v", a)
@@ -499,7 +499,7 @@ func TestBtwSettingsStoredBefore(t *testing.T) {
 func TestBtwFromAnAgent(t *testing.T) {
 	h, url := btwHub(t, nil, nil)
 	alice := carrier(t, url, "tok-alice", protocol.Agent{Name: "a1"})
-	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove})
+	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto})
 	runs(t, h, "bob", "b1")
 	runs(t, h, "alice", "a1")
 	var q0 protocol.Btw
@@ -620,7 +620,7 @@ func TestBtwMine(t *testing.T) {
 func TestBtwAnswerLimit(t *testing.T) {
 	h, url := btwHub(t, nil, nil)
 	alice := carrier(t, url, "tok-alice")
-	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwApprove})
+	bob := carrier(t, url, "tok-bob", protocol.Agent{Name: "b1", Btw: protocol.BtwAuto})
 	runs(t, h, "bob", "b1")
 	for i := range maxAnswers + 10 {
 		bob.replyAs(protocol.Btw{ID: fmt.Sprint("n", i), From: "alice", To: "bob/b1", Note: "waits for bob"})

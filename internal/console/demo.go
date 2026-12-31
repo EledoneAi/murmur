@@ -72,27 +72,27 @@ func demoSnapshot(now time.Time) ipc.Snapshot {
 				{Name: "api-9b", Repo: "acme/api", Branch: "feat/billing-v2", Tree: "t-9b", Title: "Rerun billing on staging", PR: 1822,
 					PRURL: "https://github.com/acme/api/pull/1822", Status: protocol.StatusBusy, Since: ago(12 * time.Minute),
 					Doing: "Running go test ./billing/ -run Rerun", Kinds: "rrrxeerxxxexrrmexxxerxxxmxrexx", Added: 214, Deleted: 38, Changed: 6, Context: 78,
-					Btw: protocol.BtwApprove},
+					Btw: protocol.BtwAuto},
 				{Name: "api-1a", Repo: "acme/api", Branch: "feat/billing-ocr", Base: "feat/billing-v2", Tree: "t-1a",
 					Title: "Read invoices with OCR", Status: protocol.StatusWaiting, Needs: "permission", Since: ago(3*time.Minute + 12*time.Second),
-					Doing: "Running go test ./ocr/...", Kinds: "rreeeererxx", Added: 51, Deleted: 4, Changed: 3, Context: 31, Btw: protocol.BtwApprove},
+					Doing: "Running go test ./ocr/...", Kinds: "rreeeererxx", Added: 51, Deleted: 4, Changed: 3, Context: 31, Btw: protocol.BtwAuto},
 				{Name: "web-4c", Repo: "acme/web", Branch: "feat/search-ui", Tree: "t-4c", Title: "Search filters and empty states",
 					Status: protocol.StatusBusy, Since: ago(25 * time.Minute), Doing: "Editing src/search/Filters.tsx",
 					Kinds: "eerreeeereeerreeeereeeerreeere", Added: 96, Deleted: 12, Changed: 4, Context: 44, PR: 1840,
-					PRURL: "https://github.com/acme/web/pull/1840", Btw: protocol.BtwApprove},
+					PRURL: "https://github.com/acme/web/pull/1840", Btw: protocol.BtwAuto},
 				{Name: "infra-3", Repo: "acme/infra", Branch: "chore/tf-providers", Tree: "t-i3", Title: "Upgrade the Terraform providers",
 					Status: protocol.StatusBusy, Since: ago(8 * time.Minute), Doing: "Running terraform plan", Kinds: "rrxrrexrrexxrrx", Context: 22,
-					Btw: protocol.BtwApprove},
+					Btw: protocol.BtwAuto},
 				{Name: "notes", Repo: "notes", Title: "Draft the weekly plan", Status: protocol.StatusBusy, Since: ago(5 * time.Minute),
 					Doing: "Fetching the release calendar", Kinds: "rrwwrrrerrewrrre"},
 				{Name: "docs-2", Repo: "acme/docs", Branch: "main", Tree: "t-d2", Title: "Proofread the API guide", Status: protocol.StatusIdle,
-					Since: ago(3 * time.Hour), Btw: protocol.BtwApprove},
+					Since: ago(3 * time.Hour), Btw: protocol.BtwAuto},
 				{Name: "api-2f", Repo: "acme/api", Branch: "feat/billing-v2", Tree: "t-2f", Title: "Billing fixtures for the rerun",
-					Status: protocol.StatusIdle, Since: ago(40 * time.Minute), Btw: protocol.BtwApprove},
+					Status: protocol.StatusIdle, Since: ago(40 * time.Minute), Btw: protocol.BtwAuto},
 			}},
 			{Handle: "bob", Online: true, Colour: 1, Agents: []protocol.Agent{
 				{Name: "main-1", Repo: "acme/api", Branch: "main", Tree: "t-b1", Title: "Review the billing config", Status: protocol.StatusBusy,
-					Since: ago(4 * time.Minute), Doing: "Reading billing/config.go", Kinds: "rrwrrrrerrrwrrrrrr", Context: 12, Btw: protocol.BtwApprove},
+					Since: ago(4 * time.Minute), Doing: "Reading billing/config.go", Kinds: "rrwrrrrerrrwrrrrrr", Context: 12, Btw: protocol.BtwAuto},
 			}},
 			{Handle: "carol", Online: true, Colour: 2, Agents: []protocol.Agent{
 				{Name: "billing-2", Repo: "acme/api", Branch: "feat/billing-certifier", Tree: "t-c2", Title: "Split the certifier",
@@ -120,14 +120,10 @@ func demoSnapshot(now time.Time) ipc.Snapshot {
 			msg("m4", "alice/web-4c", "carol/web-2", "The filters need a total count. Can the endpoint return it?", 20*time.Minute),
 			msg("m5", "carol/web-2", "alice/web-4c", "Yes: total comes back with every page from now on.", 14*time.Minute),
 			msg("m6", "dave", "alice", "ok to merge #1827 before v2?", time.Minute+5*time.Second),
+			msg("m7", "bob/main-1", "alice/api-9b", "Staging uses the shadow certifier too; keep the alias until Friday.", 40*time.Second),
 		},
-		Asks: []protocol.Msg{
-			msg("h1", "bob/main-1", "alice/api-9b", "Staging uses the shadow certifier too; keep the alias until Friday.", 40*time.Second),
-		},
-		Mutes: []string{"person bob until Fri 18:00"},
-		// carol's web-2 asked alice's web-4c something by the way, with murmur's btw tool, and alice shared the answer;
-		// alice asked bob's reviewer, and has its answer; carol asked alice's api-9b, whose answer waits for alice to
-		// share it. alice's notes runs in Codex, which can't copy a conversation, and so does carol's web-2, which can
+		// carol's web-2 asked alice's web-4c something by the way, with murmur's btw tool; alice asked bob's reviewer;
+		// carol asked alice's api-9b. alice's notes runs in Codex, which can't copy a conversation, and so does carol's web-2, which can
 		// still ask: nobody can ask them, and alice's laptop says why of hers. dave turned teammates' questions off: only
 		// he and his agents can ask his.
 		Asides: []ipc.Aside{
@@ -139,7 +135,7 @@ func demoSnapshot(now time.Time) ipc.Snapshot {
 				Tokens: 41_200, At: ago(6 * time.Minute)}, Mine: true, State: ipc.AsideAnswered},
 			{Btw: protocol.Btw{ID: "w2", From: "carol", To: "alice/api-9b", Question: "Does rerun.go still call the old certifier?",
 				Answer: "Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.",
-				Tokens: 52_800, At: ago(90 * time.Second)}, State: ipc.AsideHeld},
+				Tokens: 52_800, At: ago(90 * time.Second)}, State: ipc.AsideAnswered},
 		},
 		Said: map[string]string{ // what alice's agents last said, on this laptop
 			"api-9b":  "The rerun passes locally; staging next, once carol's split lands.",
@@ -149,7 +145,6 @@ func demoSnapshot(now time.Time) ipc.Snapshot {
 			"docs-2":  "The API guide reads well; two examples still use the v1 endpoints.",
 			"api-2f":  "Fixtures for the rerun are in billing/testdata/rerun.",
 		},
-		CantAsk:    map[string]string{"notes": "notes runs in Codex, which can't be asked by the way"},
-		BtwAnswers: ipc.BtwApprove,
+		CantAsk: map[string]string{"notes": "notes runs in Codex, which can't be asked by the way"},
 	}
 }

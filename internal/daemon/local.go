@@ -118,25 +118,6 @@ func (d *Daemon) serve(c net.Conn) {
 		}
 		d.mu.Unlock()
 		_ = enc.Encode(r)
-	case "mute", "unmute":
-		var text string
-		var err error
-		if req.Op == "mute" {
-			text, err = d.mute(req.To, req.Text)
-		} else {
-			text, err = d.unmute(req.To)
-		}
-		if err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true, Text: text})
-		}
-	case "approve", "decline":
-		if err := d.answer(req.Op, req.ID); err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true})
-		}
 	case "btw":
 		_ = enc.Encode(d.askBtw(req))
 	case "btw-wait":
@@ -157,12 +138,6 @@ func (d *Daemon) serve(c net.Conn) {
 			close(gone)
 		}()
 		_ = enc.Encode(d.waitFor(req, gone))
-	case "btw-approve", "btw-decline":
-		if err := d.btwVerdict(req.Op, req.ID); err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true})
-		}
 	case "btw-answers":
 		if err := d.setBtwAnswers(req.Text); err != nil {
 			_ = enc.Encode(ipc.Reply{Err: err.Error()})
@@ -447,6 +422,9 @@ func (d *Daemon) send(req ipc.Request) ipc.Reply {
 func whoText(s ipc.Snapshot, agent bool, caller string) string {
 	var b strings.Builder
 	b.WriteString(nearText(s, caller))
+	carries := slices.ContainsFunc(s.People, func(p protocol.Person) bool { // the hub carries questions by the way
+		return slices.ContainsFunc(p.Agents, func(a protocol.Agent) bool { return a.Btw != "" })
+	})
 	for _, p := range s.People {
 		if p.Handle == "" {
 			continue // this laptop before it signs in
@@ -487,6 +465,9 @@ func whoText(s ipc.Snapshot, agent bool, caller string) string {
 			}
 			if len(a.Aka) > 0 {
 				fmt.Fprintf(&b, " · formerly %q", a.Aka[len(a.Aka)-1])
+			}
+			if carries && (a.Btw == "" || a.Btw == protocol.BtwMine && p.Handle != s.Me.Handle) {
+				b.WriteString(" · takes no btw")
 			}
 			b.WriteString("\n")
 		}
@@ -554,7 +535,7 @@ func nearText(s ipc.Snapshot, caller string) string {
 // teammate with no agent on murmur, or when the agent says it means the teammate (to_person).
 func (d *Daemon) toTheirAgentsLocked(req ipc.Request) string {
 	person, agent := protocol.Split(req.To)
-	if req.Person || agent != "" || person == d.me.Handle || strings.HasPrefix(req.To, protocol.RepoAddress) {
+	if req.Person || agent != "" || person == d.me.Handle {
 		return ""
 	}
 	var theirs []string

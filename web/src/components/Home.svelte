@@ -1,16 +1,15 @@
 <script lang="ts">
   // The front page. Signed out, it says what murmur is and signs you in. Signed in, it gives the lines that install
-  // murmur and join this hub, your laptops and the team at a glance.
+  // murmur and join this hub, and your laptops.
   import { onMount } from 'svelte'
   import Top from './Top.svelte'
   import Logo from './Logo.svelte'
-  import { get, me as whoAmI, post, type Device, type Home, type Me, type Person, type SignIn, type Team } from '../lib/api'
-  import { agoDate, chip, initials, plural } from '../lib/vocab'
+  import { get, me as whoAmI, post, type Device, type Home, type Me, type SignIn } from '../lib/api'
+  import { agoDate } from '../lib/vocab'
 
   let me = $state<Me | null>(null)
   let signIn = $state<SignIn | null>(null)
   let home = $state<Home | null>(null)
-  let people = $state<Person[]>([])
   let error = $state('')
   let copied = $state(false)
   let asking = $state('') // the laptop whose revoke waits for a yes
@@ -23,7 +22,6 @@
       if ('signIn' in who) { signIn = who.signIn; return }
       me = who.me
       home = await get<Home>('/api/home')
-      people = (await get<Team>('/api/team')).people
     } catch (e) {
       error = (e as Error).message
     }
@@ -47,8 +45,6 @@
       outcome = { text: (e as Error).message, err: true }
     }
   }
-
-  const letters = $derived(initials(people.map(p => p.handle)))
 </script>
 
 {#if signIn}
@@ -89,7 +85,7 @@
         <code>~/.local/bin</code> and joins this hub.</p>
     </section>
 
-    <section class="mb-12" aria-labelledby="laptops">
+    <section aria-labelledby="laptops">
       <h2 id="laptops" class="mb-2 font-semibold">Your laptops</h2>
       {#if home.devices.length === 0}
         <p class="text-muted">None yet. Run the line above on a laptop.</p>
@@ -114,19 +110,6 @@
         </ul>
       {/if}
       {#if outcome}<p class="mt-2 text-sm {outcome.err ? 'text-thorn' : 'text-muted'}" role="status">{outcome.text}</p>{/if}
-    </section>
-
-    <section aria-labelledby="team">
-      <div class="mb-2 flex items-baseline"><h2 id="team" class="font-semibold">Team</h2><a href="/team" class="ml-auto text-sm">Open the team board</a></div>
-      <ul>
-        {#each people as p (p.handle)}
-          <li class="rule flex items-center gap-3 py-2.5 first:border-t-0">
-            <span class="chip {chip(p.colour)}">{letters[p.handle]}</span>
-            <span class="text-strong">{p.handle}</span><span class="text-sm text-muted">{p.name || ''}</span>
-            <span class="ml-auto text-sm text-muted">{p.online ? '' : 'offline · '}{(p.agents || []).length} {plural((p.agents || []).length, 'agent', 'agents')}</span>
-          </li>
-        {/each}
-      </ul>
     </section>
   </div>
 {:else if error}

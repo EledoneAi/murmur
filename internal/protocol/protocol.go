@@ -44,18 +44,16 @@ type Agent struct {
 	Op       string   `json:"op,omitempty"`
 	Dir      string   `json:"dir,omitempty"`
 	Also     []string `json:"also,omitempty"` // other repos the session touched, owner/name like Repo
-	// Btw says whether teammates can ask the agent something by the way, and how its person answers: BtwApprove
-	// (each answer waits for them) or BtwAuto. BtwMine when its person turned teammates' questions off: they and their
-	// own agents can still ask it. Empty when it can't be asked at all: its tool can't copy a session, or this one (an
+	// Btw says who can ask the agent something by the way: BtwAuto when teammates and their agents can; BtwMine when
+	// its person turned teammates' questions off, and only they and their own agents can. Empty when it can't be asked at all: its tool can't copy a session, or this one (an
 	// older version of it), or its laptop or the hub can't carry the question.
 	Btw string `json:"btw,omitempty"`
 }
 
-// How a person answers questions asked of their agents by the way, in Agent.Btw.
+// Who can ask an agent something by the way, in Agent.Btw.
 const (
-	BtwApprove = "approve"
-	BtwAuto    = "auto"
-	BtwMine    = "mine" // only its person and their agents may ask; older peers read it as empty
+	BtwAuto = "auto" // anyone: a copy answers on its own
+	BtwMine = "mine" // only its person and their agents
 )
 
 // Btw is a question asked of an agent by the way, and its answer. A throwaway copy of the agent's conversation, on
@@ -132,8 +130,7 @@ type Person struct {
 // people never share one.
 const Colours = 8
 
-// Msg is one message. Addresses are "bob/main-1" for an agent, "bob" for a person, "repo:acme/api" for every agent
-// working in a repo, "murmur" for notices.
+// Msg is one message. Addresses are "bob/main-1" for an agent, "bob" for a person, "murmur" for notices.
 type Msg struct {
 	ID   string `json:"id"`
 	From string `json:"from"`
@@ -146,9 +143,6 @@ type Msg struct {
 	// Last says the exchange ends with it for its sender, who expects no answer: the two agents are no longer in
 	// touch, until either writes again.
 	Last bool `json:"last,omitempty"`
-	// Announce is the repo of an announcement, on the copy the hub sends each agent working in it. To is that
-	// agent's address, so laptops deliver it as any message.
-	Announce string `json:"announce,omitempty"`
 }
 
 // Version is the protocol a laptop speaks, sent in its hello. A hub refuses versions it doesn't speak.
@@ -249,7 +243,7 @@ func CleanTopic(t string) string {
 }
 
 // TouchWindow is how long after their latest message two agents stay in touch, when neither said it was its last:
-// one constellation on the board, one group to mute. It catches the agents that stop without saying so; nearly every
+// one constellation on the board. It catches the agents that stop without saying so; nearly every
 // reply comes within half an hour, and an exchange that resumes later brings them together again.
 const TouchWindow = time.Hour
 
@@ -276,9 +270,6 @@ func InTouch(ms []Msg, now time.Time) map[[2]string]bool {
 // TooMany is the hub's answer to a message past its sender's limit for the minute. A laptop sends a message its
 // outbox resent again later; a fresh one fails, so its agent hears to group them.
 const TooMany = "too many messages in the last minute; group them into one"
-
-// RepoAddress is how an announcement addresses every agent working in a repo: "repo:acme/api".
-const RepoAddress = "repo:"
 
 // Split turns "bob/main-1" into ("bob", "main-1") and "bob" into ("bob", "").
 func Split(addr string) (person, agent string) {
@@ -342,7 +333,13 @@ const LateBtw = "bw-"
 
 // Prompt is the text a Claude Code session receives. The first line is what its person sees in the preview,
 // so it names the sender and starts the message.
-func Prompt(m Msg) string {
+func Prompt(m Msg) string { return prompt(m, false) }
+
+// PromptNative is Prompt for a message a Claude Code session can answer with its own SendMessage, to the address its
+// envelope gives. SendMessage says nothing of topics, and fails once murmur restarted: send stays for those.
+func PromptNative(m Msg) string { return prompt(m, true) }
+
+func prompt(m Msg, native bool) string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(m.Text), "\n")
 	var b strings.Builder
 	if m.From == System {
@@ -368,9 +365,18 @@ func Prompt(m Msg) string {
 		} else {
 			b.WriteString(". Answer")
 		}
-		fmt.Fprintf(&b, " with the murmur `send` tool, to %q", m.From)
-		if m.Topic != "" {
-			fmt.Fprintf(&b, ", topic %q unless the subject moved", m.Topic)
+		switch {
+		case native:
+			b.WriteString(" with SendMessage, to this message's `from` address: murmur passes it on")
+			if m.Topic != "" {
+				b.WriteString(" under the same topic")
+			}
+			fmt.Fprintf(&b, ". If that fails, or the subject moved, use the murmur `send` tool, to %q", m.From)
+		default:
+			fmt.Fprintf(&b, " with the murmur `send` tool, to %q", m.From)
+			if m.Topic != "" {
+				fmt.Fprintf(&b, ", topic %q unless the subject moved", m.Topic)
+			}
 		}
 		b.WriteString(".)")
 	}
@@ -473,7 +479,7 @@ func (a *Agent) Clean() {
 	for i := range a.Aka {
 		a.Aka[i] = NameKey(a.Aka[i])
 	}
-	if a.Btw != BtwApprove && a.Btw != BtwAuto && a.Btw != BtwMine {
+	if a.Btw != BtwAuto && a.Btw != BtwMine {
 		a.Btw = ""
 	}
 	a.Context = min(max(a.Context, 0), 100)

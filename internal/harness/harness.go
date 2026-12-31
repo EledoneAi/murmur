@@ -62,9 +62,9 @@ type Pusher interface {
 }
 
 // Replier is a Pusher whose sessions answer a message with the harness's own tool for messages between sessions
-// (Claude Code's SendMessage): it hands the message as one from the socket replyTo, which stands for the sender from.
+// (Claude Code's SendMessage): it hands m as a message from the socket replyTo, which stands for its sender.
 type Replier interface {
-	PushFrom(s Session, text, from, replyTo string) error
+	PushFrom(s Session, m protocol.Msg, replyTo string) error
 }
 
 // Unwrap is the text of a message a Replier's session answered with, without the envelope its harness wrapped it in.

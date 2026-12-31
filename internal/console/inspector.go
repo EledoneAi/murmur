@@ -161,7 +161,7 @@ func (m *model) inspectorLines(b *board, w int) []line {
 	}
 	add("")
 
-	// the actions, each a word with its key in it, as many as fit; mute's z isn't in its word, so it stays in the footer
+	// the actions, each a word with its key in it, as many as fit
 	acts := []string{"write", "copy"}
 	if b.askable(r) {
 		acts = []string{"write", "by the way", "copy"}
@@ -216,16 +216,11 @@ func (m *model) inTouch(b *board, r *agentRef) []string {
 	slices.SortFunc(peers, func(x, y peer) int { return y.count - x.count })
 	var out []string
 	for _, p := range peers {
-		mark, style := g.h, st.linkStyle(p.l)
-		word := fmt.Sprintf(" %d", p.count)
-		if p.l.held {
-			mark, word = g.hDash, " held for you"
-		}
 		who := st.name.Render(p.r.a.Name)
 		if !b.solo {
 			who = st.person(b.colours[p.r.person]).Render(b.initials[p.r.person]) + " " + who
 		}
-		out = append(out, style.Render(mark)+" "+who+st.dim.Render(word))
+		out = append(out, st.linkStyle(p.l).Render(g.h)+" "+who+st.dim.Render(fmt.Sprintf(" %d", p.count)))
 	}
 	return out
 }

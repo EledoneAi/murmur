@@ -12,7 +12,7 @@ func TestUnknownOption(t *testing.T) {
 		want string
 	}{{nil, ""}, {[]string{"--plain"}, ""}, {[]string{"status", "--json"}, ""}, {[]string{"status", "--yes"}, "--yes"},
 		{[]string{"uninstall", "-y"}, ""}, {[]string{"send", "bob", "hi"}, ""}, {[]string{"btw", "bob/b1", "--why?"}, ""},
-		{[]string{"btw-answers", "auto"}, ""}, {[]string{"btw-answers", "sometimes"}, "sometimes"}} {
+		{[]string{"btw-answers", "off"}, ""}, {[]string{"btw-answers", "auto"}, "auto"}} {
 		cmd := ""
 		if len(c.args) > 0 {
 			cmd = c.args[0]
@@ -50,14 +50,9 @@ func TestBtwArgs(t *testing.T) {
 	if got := btwSays("bob/b1", "feat/x", ""); got != "feat/x" {
 		t.Fatalf("answered: %q", got)
 	}
-	if got := btwSays("bob/b1", "", "answered; waits for bob to share it"); got !=
-		"No answer from bob/b1 yet (answered; waits for bob to share it). The console (murmur) shows it when it comes." {
+	if got := btwSays("bob/b1", "", "being answered"); got !=
+		"No answer from bob/b1 yet (being answered). The console (murmur) shows it when it comes." {
 		t.Fatalf("late: %q", got)
-	}
-	for _, s := range []string{"approve", "auto", "off"} {
-		if btwAnswersSaid[s] == "" {
-			t.Errorf("btw-answers %s says nothing", s)
-		}
 	}
 }
 

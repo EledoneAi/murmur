@@ -27,12 +27,10 @@ type Settings struct {
 
 	TokenDays int `json:"token_days"` // a laptop signs in again this long after its sign-in; 0 for never
 
-	SendsPerMinute   int `json:"sends_per_minute"`   // messages one sender (a person or an agent) can send per minute
-	LoopMax          int `json:"loop_max"`           // messages two agents exchange in LoopMinutes before a person must step in
-	LoopMinutes      int `json:"loop_minutes"`       //
-	MaxAgents        int `json:"max_agents"`         // sessions one laptop can report
-	MaxLaptops       int `json:"max_laptops"`        // laptops one person can have signed in
-	DownloadsPerHour int `json:"downloads_per_hour"` // binary downloads one address can start per hour
+	SendsPerMinute int `json:"sends_per_minute"` // messages one sender (a person or an agent) can send per minute
+	LoopMax        int `json:"loop_max"`         // messages two agents exchange in LoopMinutes before a person must step in
+	LoopMinutes    int `json:"loop_minutes"`     //
+	MaxLaptops     int `json:"max_laptops"`      // laptops one person can have signed in
 
 	// IgnoredPaths keep files out of overlaps for the whole team, on top of each repo's .gitattributes:
 	// "traces/**" covers a folder, "*.lock" any file with that name, "docs/*.md" files right in docs.
@@ -47,8 +45,6 @@ type Settings struct {
 	// start of each session.
 	Agreements string `json:"agreements,omitempty"`
 
-	AnnounceHours int `json:"announce_hours"` // how long an announcement to a repo stays up
-
 	// Btw lets people and their agents ask an agent a question by the way, which a throwaway copy of its conversation
 	// answers on its person's laptop, without the agent seeing it. BtwPerHour is how many one person and their agents
 	// can ask in an hour, each also counted in SendsPerMinute, and in LoopMax when an agent asks an agent.
@@ -61,10 +57,15 @@ type Settings struct {
 
 // Defaults are the settings of a new hub, before its environment and its admins change them.
 func Defaults() Settings {
-	return Settings{TokenDays: 90, SendsPerMinute: 20, LoopMax: 12, LoopMinutes: 10, MaxAgents: 64,
-		MaxLaptops: 10, DownloadsPerHour: 120, UpdatePolicy: "auto", CheckHours: 24, ReleaseCheck: true,
-		AnnounceHours: 24, Btw: true, BtwPerHour: 30}
+	return Settings{TokenDays: 90, SendsPerMinute: 50, LoopMax: 40, LoopMinutes: 10, MaxLaptops: 10,
+		UpdatePolicy: "auto", CheckHours: 24, ReleaseCheck: true, Btw: true, BtwPerHour: 30}
 }
+
+// Limits no team has needed to change.
+const (
+	maxAgents        = 64  // sessions one laptop can report
+	downloadsPerHour = 120 // binary downloads one address can start
+)
 
 const settingsKey = "settings"
 
@@ -84,11 +85,8 @@ func (s Settings) Valid() error {
 		{"btw_per_hour", "questions by the way per hour", s.BtwPerHour, 1, 1000},
 		{"loop_max", "messages between two agents", s.LoopMax, 1, 1000},
 		{"loop_minutes", "loop window", s.LoopMinutes, 1, 1440},
-		{"max_agents", "agents per laptop", s.MaxAgents, 1, 1000},
 		{"max_laptops", "laptops per person", s.MaxLaptops, 1, 1000},
-		{"downloads_per_hour", "downloads per hour", s.DownloadsPerHour, 1, 100000},
 		{"check_hours", "hours between checks", s.CheckHours, 0, 24 * 30},
-		{"announce_hours", "hours an announcement stays up", s.AnnounceHours, 1, 24 * 30},
 	} {
 		if c.v < c.lo || c.v > c.hi {
 			return settingError{c.field, fmt.Sprintf("%s must be between %d and %d", c.name, c.lo, c.hi)}

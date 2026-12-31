@@ -11,11 +11,10 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/store"
 )
 
-// The hub's hot paths with a big team on one instance, without sockets: cmd/murmur-load measures the whole hub.
+// The hub's hot paths with a big team on one instance, without sockets.
 // go test ./internal/hub -run '^$' -bench . -benchmem
 
-// bigTeam puts n laptops on a hub, one person each with two agents in twenty repos, as murmur-load does: their
-// files overlap often.
+// bigTeam puts n laptops on a hub, one person each with two agents in twenty repos: their files overlap often.
 func bigTeam(tb testing.TB, n int) (*Hub, []*link) {
 	h, err := New(tb.Context(), Config{Secret: []byte("0123456789abcdef"), Seed: seed(nil), Log: slog.New(slog.DiscardHandler)},
 		store.NewMemory(), bus.NewLocal())

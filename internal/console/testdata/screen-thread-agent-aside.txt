@@ -14,6 +14,7 @@
                                                                                                               
                                                                                                               
                                                                                                               
+                                                                                                              
  14:24  A api-9b ─▸ A api-1a                                                                               ✓  
           I'm moving the OCR call behind the certifier flag. Rebase after my next push.                       
                                                                                                               
@@ -27,22 +28,21 @@
           Did your review find anything that blocks the rerun?                                                
         ↳ No blockers. I'd only flip the shadow flag's default to off before the rerun.                       
                                                                                                               
- 14:30  C carol ↝ A api-9b  by the way                                  53k tokens read  answer held for you  
+ 14:30  C carol ↝ A api-9b  by the way                                                    53k tokens read  ✓  
           Does rerun.go still call the old certifier?                                                         
         ↳ Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.        
                                                                                                               
- 14:31  B main-1 ↝ A api-9b  by the way                                 48k tokens read  answer held for you  
+ 14:31  B main-1 ↝ A api-9b  by the way                                                   48k tokens read  ✓  
           Which config keys does the rerun read? I'm checking each has a default.                             
         ↳ billing.rerun.enabled, billing.retry_limit and billing.certifier; only retry_limit has no           
           default.                                                                                            
                                                                                                               
- 14:31  B main-1 ┄⇢ A api-9b                                                                    held for you  
+ 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
           Staging uses the shadow certifier too; keep the alias until Friday.                                 
-          y let through   x drop                                                                              
                                                                                                               
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 
  to A api-9b  write to send                                                                                   
  api-9b is working; it reads this between two tool calls.                                                     
                                                                                                               
                                                                                                               
- w write  b by the way  ⇥ recipient  [ ] constellation  esc back                                      ? keys  
+ w write  b by the way  ⇥ recipient  [ ] constellation  x done  esc back                              ? keys  

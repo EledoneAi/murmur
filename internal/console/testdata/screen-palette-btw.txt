@@ -1,20 +1,18 @@
  ╭─┬─╮
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live
 
- ◆ Needs you  4    ╭──────────────────────────────────────────────────────────────────────╮
+ ◆ Needs you  2    ╭──────────────────────────────────────────────────────────────────────╮
    A api-1a        │ › btw▏                             agents · people · files · actions │   ━━╸───── 3:12
-   C carol ↝ 9b    │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:30
-   D dave          │   ACTIONS                                                            │   ━─────── 1:05
-   B main-1 ┄⇢ 9b  │ ▌ Ask main-1 by the way; it won't see the question                 b │…” ╸─────── 0:40
-                   │                                                                      │
- Billing   api · 3 │   TEAMMATES ASKING YOUR AGENTS BY THE WAY                            │e on certifier.go
-   ╭────◆ A api-1a │   Each answer waits for you to share it    now · btw-answers approve │   ━━╸───── 3:12
- ╭─┴─┬┄┄● A api-9b │   Answers go out on their own                       btw-answers auto │   ›▪·›››⇢›·▪››
-▌│   ╰┄┄● B main-1 │   Every answer goes out, idle agents' too            btw-answers all │   ·▪···∿······    
-▌│            ↳ Rea│   Teammates can't ask; you still can                 btw-answers off │                   
- ╰──────◇ C billing│                                                                      │   ━━━━━━━─ 8:40
-                   │ ⏎ go   esc close                                                     │
- Search   web · 2 p╰──────────────────────────────────────────────────────────────────────╯                ≈
+   D dave          │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:05
+                   │   ACTIONS                                                            │
+ Billing   api · 3 │ ▌ Ask main-1 by the way; it won't see the question                 b │e on certifier.go
+   ╭────◆ A api-1a │   Stop teammates asking your agents by the way       btw-answers off │   ━━╸───── 3:12
+ ╭─┴─┬──● A api-9b │                                                                      │   ›▪·›››⇢›·▪››
+▌│   ╰──● B main-1 │ ⏎ go   esc close                                                     │   ·▪···∿······    
+▌│            ↳ Rea╰──────────────────────────────────────────────────────────────────────╯                   
+ ╰──────◇ C billing-2  feat/billing-certifier  waiting for carol                              ━━━━━━━─ 8:40
+
+ Search   web · 2 people                                                                                   ≈
  ╭──────● A web-4c     feat/search-ui          Search filters and empty states                ·▪▪▪▪··▪▪▪·▪
  ╰──────● C web-2      feat/search-api         Search endpoint pagination                     ››▪▪▪··▪▪››▪
 
@@ -29,4 +27,6 @@
  · 1 quiet agent, folded
 
 
- ⏎ thread  ␣ inspect  w write  b by the way  c copy  z mute                                           ? keys
+
+
+ ⏎ thread  ␣ inspect  w write  b by the way  c copy                                                   ? keys

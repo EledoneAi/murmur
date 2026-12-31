@@ -68,7 +68,7 @@ func TestAnswersWithSendMessage(t *testing.T) {
 func TestAgentsTalkToAgents(t *testing.T) {
 	s := ipc.Snapshot{Me: protocol.Person{Handle: "alice"}, State: "online", People: []protocol.Person{
 		{Handle: "alice", Agents: []protocol.Agent{{Name: "api-1", Repo: "acme/api"}, {Name: "web-1", Repo: "acme/web"}}},
-		{Handle: "bob", Agents: []protocol.Agent{{Name: "b1", Repo: "acme/api", Branch: "fix", Title: "Fix retries"}, {Name: "b2", Repo: "acme/api"},
+		{Handle: "bob", Agents: []protocol.Agent{{Name: "b1", Repo: "acme/api", Branch: "fix", Title: "Fix retries"}, {Name: "b2", Repo: "acme/api", Btw: protocol.BtwAuto},
 			{Name: "b3", Repo: "acme/web", Aka: []string{"old-b3"}},
 			{Name: "b4", Status: protocol.StatusIdle, Since: time.Now().Add(-3 * time.Hour).UnixMilli()},
 			{Name: "b5", Status: protocol.StatusIdle, Since: time.Now().Add(-5 * time.Hour).UnixMilli()}}},
@@ -78,6 +78,10 @@ func TestAgentsTalkToAgents(t *testing.T) {
 	if !strings.HasPrefix(text, want) || !strings.Contains(text, `formerly "old-b3"`) ||
 		!strings.Contains(text, "\n  idle for over two hours: \"bob/b4\", \"bob/b5\"\n") || strings.Contains(text, `"bob/b4" · idle`) {
 		t.Fatalf("who says:\n%s", text)
+	}
+	if !strings.Contains(text, "\"bob/b1\" · idle · repo \"acme/api\" branch \"fix\" · \"Fix retries\" · takes no btw\n") ||
+		!strings.Contains(text, "\"bob/b2\" · idle · repo \"acme/api\"\n") {
+		t.Fatalf("who doesn't say which agents take questions by the way:\n%s", text)
 	}
 	if strings.HasPrefix(whoText(s, false, ""), "Closest") {
 		t.Fatal("a person's who says what's closest to an agent's work")

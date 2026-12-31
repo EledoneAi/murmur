@@ -63,7 +63,7 @@ func (h *Hub) download(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if ip := h.clientIP(r); !h.gets.allow(ip, h.Settings().DownloadsPerHour) {
+	if ip := h.clientIP(r); !h.gets.allow(ip, downloadsPerHour) {
 		h.log.Info("download refused", "address", ip, "why", "too many from this address")
 		http.Error(w, "too many downloads from this address; try again in an hour", http.StatusTooManyRequests)
 		return

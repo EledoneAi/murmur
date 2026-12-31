@@ -12,9 +12,9 @@
                                                                                     
   CONTEXT      12%                                                                  
                                                                                     
-  IN TOUCH   ┄ A api-9b held for you                                                
+  IN TOUCH   ─ A api-9b 1                                                           
                                                                                     
-  BY THE WAY you and your agents can ask it; bob reads answers first                
+  BY THE WAY you and your agents can ask it                                         
              ↝ you 6m · answered “What's left in the billing config review?”        
                                                                                     
   write  by the way  copy                                                           
@@ -37,4 +37,4 @@
                                                                                     
                                                                                     
                                                                                     
- n next need  ⏎ thread  ␣ close  z mute                                     ? keys  
+ n next need  ⏎ thread  ␣ close                                             ? keys  

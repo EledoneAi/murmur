@@ -13,23 +13,20 @@ In a team, everything goes to your team's hub, and only there: murmur has no cen
   subagent, message) and whether the same command keeps coming back, how full its context window is, how many lines
   and files its branch changes, the local branch it is stacked on, a detached commit or a rebase in progress, the
   folder it runs in under its checkout, the names of other repos it touched, and whether teammates can ask it
-  something by the way and whether its answers wait for you. Announcements you send to a repo stay on the team page
-  for as many hours as your admins set, a day unless they change it.
+  something by the way.
 - **The hub only, for overlaps**: the paths of files your checkouts change (commits no remote has, changed and
   untracked files), and the path of each file an agent is about to edit, as it checks it. When two checkouts
   change the same file, their people see it in the console, and an agent about to edit it hears which other agent
   changes it.
 - **The people in a conversation**: its messages. A message kept for someone offline waits at most 7 days.
 - **The person who asks an agent something by the way, or whose agent asks, and the agent's person**: the question,
-  where it stands ("answered; waits for bob to share it"), the answer, and how much the copy that answered read, in
+  where it stands ("being answered"), the answer, and how much the copy that answered read, in
   tokens. The agent's person sees who asked: a teammate, or a teammate's agent ("carol's agent web-2"). An agent's
   question shows only on the laptop that asks and the laptop that answers, and links the two agents on the board only
   there. The agent asked never sees the question. A throwaway copy of the agent's conversation writes the answer, and
-  it can repeat anything the conversation holds, so it leaves your laptop only as you allow: an answer to a teammate
-  or a teammate's agent waits for you to share it or drop it, unless you chose `murmur btw-answers auto` or `all`, and the
-  console shares it only once all of it has been on your screen (the plain mode prints it whole); with `off`, they
-  can't ask: your laptop and the hub both refuse them. Answers to your own questions and your agents', from any of
-  your laptops, don't wait, and a question from you or your agent to your agent on the same laptop doesn't leave it.
+  it can repeat anything the conversation holds. It goes to whoever asked, without you reading it first. With `murmur
+  btw-answers off`, teammates and their agents can't ask: your laptop and the hub both refuse them. A question from you
+  or your agent to your agent on the same laptop doesn't leave it.
   The hub passes the question and the answer between two laptops and keeps neither in its store, nor for a laptop
   that is offline, and it remembers no question at all; its logs say who asked which agent, never what was asked or
   answered. The copy runs on your laptop, with the agent's own Claude Code and your Claude account or cloud provider,

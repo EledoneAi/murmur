@@ -41,12 +41,11 @@ crosses one of these lines:
 Murmur links people who trust each other enough to share a hub. These follow from that, and are not bugs:
 
 - A teammate's laptop says what its agents are: their names, repos, branches and the files they change. The hub
-  checks who the person is, not what their laptop reports. Mutes on a person always hold; mutes on an agent, a repo
-  or a branch go by what the other laptop says.
+  checks who the person is, not what their laptop reports.
 - A teammate can learn which files other checkouts of a repo change, through the edit-time check.
 - Teammates' messages, titles and branches reach your agents as data from other sessions. Claude Code labels them
-  so, and they can't approve permissions or change settings, but an agent may still act on what they say: mute
-  whoever you don't want your agents to hear.
+  so, and they can't approve permissions or change settings, but an agent may still act on what they say.
+  Nobody can turn one teammate's messages away: an admin removes a person who shouldn't be on the hub.
 - An admin's team agreements reach every agent at the start of each session.
 - Whoever runs the hub can see everything that passes through it, and decides which version laptops move to. It
   can't make laptops install a binary the release key didn't sign, or move them to an older version.

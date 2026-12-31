@@ -158,15 +158,13 @@ func TestHistoryAfterACutLine(t *testing.T) {
 	}
 	d := newDaemon("alice")
 	d.loadHistory()
-	if _, err := d.mute("bob", ""); err != nil {
-		t.Fatal(err)
-	}
+	d.record(protocol.Msg{ID: "m2", From: "bob", To: "alice", Text: "still there?", At: 2})
 	d.hist.Close()
 	again := newDaemon("alice")
 	again.loadHistory()
 	defer again.hist.Close()
-	if len(again.history) != 1 || len(again.mutes) != 1 {
-		t.Fatalf("after a restart: %d messages, mutes %+v", len(again.history), again.mutes)
+	if len(again.history) != 2 {
+		t.Fatalf("after a restart: %+v", again.history)
 	}
 }
 
@@ -215,30 +213,6 @@ func TestE2ETooBigForTheHub(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	alice.send(ipc.Request{PID: pid, To: "bob/b1", Text: "the log is in /tmp/build.log"})
 	inb.expect(t, "the log is in /tmp/build.log")
-}
-
-// Unmuting a group lifts the mutes muting it set, though the agents in touch with it have changed since: a day later
-// the messages that linked them are old.
-func TestUnmuteAGroupADayLater(t *testing.T) {
-	t.Setenv("MURMUR_HOME", t.TempDir())
-	d := newDaemon("alice")
-	d.loadHistory()
-	defer d.hist.Close()
-	d.record(protocol.Msg{ID: "g1", From: "bob/b2", To: "carol/c1", Text: "hi", At: time.Now().UnixMilli()})
-	if _, err := d.mute("group:bob/b2", ""); err != nil {
-		t.Fatal(err)
-	}
-	d.mu.Lock()
-	d.history[0].At = time.Now().Add(-25 * time.Hour).UnixMilli()
-	d.mu.Unlock()
-	if _, err := d.unmute("group:bob/b2"); err != nil {
-		t.Fatal(err)
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if left := d.muteListLocked(); len(left) != 0 {
-		t.Fatalf("still muted: %v", left)
-	}
 }
 
 // A hub's address reads in any case, as MURMUR_HUB may give it.
@@ -324,22 +298,6 @@ func TestHeldNoteStaysWithItsSession(t *testing.T) {
 	time.Sleep(100 * time.Millisecond) // a session that works again gets its notes in the background
 	if got += hook(harness.AfterTool, "t2"); strings.Contains(got, "not delivered") {
 		t.Fatalf("the new codex-1 got %q", got)
-	}
-}
-
-// Muting a teammate's group leaves out this person's own agents in touch with it: muting one of yours holds
-// everything that reaches it, from anyone. Naming your own agent's group still mutes that agent.
-func TestGroupMuteLeavesYourAgentsOut(t *testing.T) {
-	t.Setenv("MURMUR_HOME", t.TempDir())
-	d := newDaemon("alice")
-	d.record(protocol.Msg{ID: "g1", From: "bob/b2", To: "alice/a1", Text: "hi", At: time.Now().UnixMilli()})
-	d.record(protocol.Msg{ID: "g2", From: "alice/a1", To: "carol/c1", Text: "hi", At: time.Now().UnixMilli()})
-	said, err := d.mute("group:bob/b2", "1h")
-	if err != nil || strings.Contains(said, "alice/a1") || !strings.Contains(said, "bob/b2") {
-		t.Fatalf("muting bob's group: %q %v", said, err)
-	}
-	if said, err := d.mute("group:alice/a1", "1h"); err != nil || !strings.Contains(said, "alice/a1") {
-		t.Fatalf("muting your own agent's group: %q %v", said, err)
 	}
 }
 

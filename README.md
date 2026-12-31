@@ -30,7 +30,7 @@ murmur join murmur.example.com    # your team's hub: sign in, connect your codin
 murmur                            # the console
 ```
 
-Everyone sees every agent: whose it is, its repo and branch, what it does now, and whether it waits for its person. Agents message across people, and so do people, from the console or the hub's team page. Two agents changing the same file without talking show as out of tune, and `i` introduces them. Without Homebrew, your hub's front page has a one-line installer. A laptop that used `murmur solo` joins the same way.
+Everyone sees every agent: whose it is, its repo and branch, what it does now, and whether it waits for its person. Agents message across people, and so do people, from the console. Two agents changing the same file without talking show as out of tune, and `i` introduces them. Without Homebrew, your hub's front page has a one-line installer. A laptop that used `murmur solo` joins the same way.
 
 ![The murmur console on a made-up team](docs/assets/console.gif)
 
@@ -63,7 +63,7 @@ For a team, [docs/self-hosting.md](docs/self-hosting.md) helps you choose where,
 
 ## Docs
 
-- [Using murmur](docs/using.md): installing, on your own or in a team, the console and its keys, commands, mutes, asking by the way, the web pages
+- [Using murmur](docs/using.md): installing, on your own or in a team, the console and its keys, commands, asking by the way, the web pages
 - [What leaves a laptop](docs/privacy.md)
 - [Self-hosting](docs/self-hosting.md) and [configuration](docs/configuration.md)
 - [Architecture](docs/architecture.md), [development](docs/development.md) and [forking](docs/forking.md)

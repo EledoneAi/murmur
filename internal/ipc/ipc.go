@@ -34,21 +34,19 @@ type Snapshot struct {
 	Failed  map[string]string `json:"failed,omitempty"`
 	Outbox  []protocol.Msg    `json:"outbox,omitempty"`
 	Done    map[string]bool   `json:"done"`
-	Asks    []protocol.Msg    `json:"asks,omitempty"` // messages a mute holds, waiting for this person
 	Version string            `json:"version"`
 	Update  string            `json:"update,omitempty"` // the team's version, when it is newer than this laptop's
-	Mutes   []string          `json:"mutes,omitempty"`  // what this person muted, in force now
 	// Asides are the questions asked by the way in the last day: this person's, and those asked of this person's
 	// agents, oldest first. Said has every agent of this laptop's that its coding tool lets be asked by the way, by name,
 	// with the first line of what it last said in its own words, "" until it has said something: an agent in it is on
-	// this laptop, and its person can ask it here, without a hub. Said never leaves the laptop. BtwAnswers is this
-	// laptop's setting for teammates' questions: approve, auto or off. CantAsk has this laptop's other agents, by name,
+	// this laptop, and its person can ask it here, without a hub. Said never leaves the laptop. BtwOff says this
+	// person turned teammates' questions off on this laptop. CantAsk has this laptop's other agents, by name,
 	// with why nobody can ask them by the way, in words their person acts on: "api-9a can't be asked by the way: its
 	// Claude Code is older than 2.1.292; update Claude Code".
-	Asides     []Aside           `json:"asides,omitempty"`
-	Said       map[string]string `json:"said,omitempty"`
-	BtwAnswers string            `json:"btw_answers,omitempty"`
-	CantAsk    map[string]string `json:"cant_ask,omitempty"`
+	Asides  []Aside           `json:"asides,omitempty"`
+	Said    map[string]string `json:"said,omitempty"`
+	BtwOff  bool              `json:"btw_off,omitempty"`
+	CantAsk map[string]string `json:"cant_ask,omitempty"`
 }
 
 // Aside is a question asked by the way, as the console and plain mode show it.
@@ -58,26 +56,14 @@ type Aside struct {
 	// teammate or a teammate's agent asked one of this person's agents.
 	Mine  bool   `json:"mine,omitempty"`
 	State string `json:"state"`
-	Cold  int    `json:"cold,omitempty"` // on AsideCold: the conversation the copy would read, in tokens
 }
 
 // Where an aside stands.
 const (
-	AsideAsking   = "asking"   // on its way, or waiting on the agent's person (Note says which); Mine only
+	AsideAsking   = "asking"   // on its way (Note says where it stands); Mine only
 	AsideRunning  = "running"  // the copy is answering
-	AsideHeld     = "held"     // answered: the answer waits for this person, who sends it (btw-approve) or drops it
-	AsideCold     = "cold"     // the agent was idle long: the question waits for this person's go before the copy runs
 	AsideAnswered = "answered" // final: Answer holds it
-	AsideFailed   = "failed"   // final: Err says why, a person's decline included
-)
-
-// The settings for teammates' questions by the way, in config.Config.BtwAnswers and Snapshot.BtwAnswers. Empty is
-// BtwApprove. Questions from this person, from any of their laptops, never wait.
-const (
-	BtwApprove = protocol.BtwApprove // each answer waits for this person
-	BtwAuto    = protocol.BtwAuto    // answers go out on their own, except a cold question's
-	BtwAll     = "all"               // every answer goes out on its own, a cold question's too
-	BtwOff     = "off"               // teammates can't ask this person's agents
+	AsideFailed   = "failed"   // final: Err says why
 )
 
 // ---------------------------------------------------------------- talking to the daemon
@@ -93,9 +79,7 @@ const (
 //     PID and Session too, and returns after 45 seconds at most: the tool stops waiting at 50 (mcp.btwWait), under the
 //     coding tools' time limit for a tool call, and tells the agent the Note. A caller that closes the connection stops
 //     waiting (a tool call its coding tool cancelled): a final answer it didn't read reaches the agent as a message.
-//   - "btw-approve", "btw-decline": ID, of an aside AsideHeld (send the answer, or drop it) or AsideCold (run the
-//     copy, or decline the question) for this person.
-//   - "btw-answers": Text is BtwApprove, BtwAuto, BtwAll or BtwOff, saved as this laptop's setting.
+//   - "btw-answers": Text is "on" or "off": whether teammates and their agents can ask this laptop's agents.
 type Request struct {
 	Op      string         `json:"op"`
 	Hook    *harness.Event `json:"hook,omitempty"`    // what a harness's hook reports
@@ -343,7 +327,7 @@ func Btw(as Request, to, question string) (answer, note string, err error) {
 	return r.Text, r.Note, nil
 }
 
-// SetBtwAnswers saves how this laptop answers teammates' questions by the way: BtwApprove, BtwAuto, BtwAll or BtwOff.
+// SetBtwAnswers saves whether this laptop answers teammates' questions by the way: "on" or "off".
 func SetBtwAnswers(setting string) error {
 	var r Reply
 	if err := Call(Request{Op: "btw-answers", Text: setting}, &r, 5*time.Second); err != nil {

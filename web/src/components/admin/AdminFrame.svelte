@@ -36,6 +36,6 @@
   <section class="mx-auto mt-16 max-w-xl space-y-3">
     <h1 class="text-2xl font-semibold tracking-tight">Admins only</h1>
     <p class="text-muted">The admin panel is for the team's admins. An admin can make you one on its People page.</p>
-    <a href="/team" class="text-sm">Back to the team</a>
+    <a href="/" class="text-sm">Back to your laptops</a>
   </section>
 {/if}

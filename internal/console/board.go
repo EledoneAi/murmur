@@ -44,7 +44,6 @@ func (r *agentRef) idleFor(now time.Time) time.Duration {
 type link struct {
 	a, b    int  // member indexes, a < b
 	between bool // different people's agents: a bright line; one person's own: a dim one
-	held    bool // a mute holds a message between them, waiting for you: dashed
 	count   int
 }
 
@@ -78,12 +77,9 @@ type dissonance struct {
 type needKind int
 
 const (
-	needApprove   needKind = iota // one of your agents waits for you in its terminal
-	needQuestion                  // a person or an agent asked you something
-	needHeld                      // a mute holds a message for one of your agents
-	needFailed                    // a message you sent didn't get through
-	needAsideHeld                 // your agent's answer to a teammate's question by the way waits for you to share it
-	needAsideCold                 // a teammate's question by the way to your agent, idle long, waits for your go
+	needApprove  needKind = iota // one of your agents waits for you in its terminal
+	needQuestion                 // a person or an agent asked you something
+	needFailed                   // a message you sent didn't get through
 )
 
 // need is one line of Needs you.
@@ -91,14 +87,11 @@ type need struct {
 	key   string
 	kind  needKind
 	who   string // the address it comes from: your agent, or whoever asked or sent
-	to    string // for a held message: your agent it was for
 	text  string
 	why   string // for a failed message
 	since time.Time
 	ref   *agentRef
 	msg   protocol.Msg
-	btw   ipc.Aside // for a question by the way
-	asker string    // for a question by the way: who asked, as a sentence names them, carol or carol's agent web-2
 }
 
 type board struct {
@@ -205,36 +198,25 @@ func buildBoard(s ipc.Snapshot, now time.Time, sc scope) *board {
 	// question's already. Two agents stay linked while they are in touch: until an hour after their latest message, or
 	// at once when it was the last of the exchange for its sender.
 	b.delivered = deliveries(s)
-	type seen struct {
-		m    protocol.Msg
-		held bool
-	}
-	var links []seen
+	var links []protocol.Msg
 	for _, m := range s.Msgs {
 		if !b.delivered[m.ID] {
-			links = append(links, seen{m, false})
+			links = append(links, m)
 		}
 	}
-	for _, m := range s.Asks {
-		links = append(links, seen{m, true})
-	}
-	for _, a := range s.Asides { // one that waits for you is dashed, as a held message
+	for _, a := range s.Asides {
 		if byAgent(a) {
-			links = append(links, seen{protocol.Msg{From: a.From, To: a.To, At: a.At}, waits(a)})
+			links = append(links, protocol.Msg{From: a.From, To: a.To, At: a.At})
 		}
 	}
-	links = slices.DeleteFunc(links, func(l seen) bool { return byAddr[l.m.From] == nil || byAddr[l.m.To] == nil || l.m.From == l.m.To })
-	ms := make([]protocol.Msg, len(links))
-	for i, l := range links {
-		ms[i] = l.m
-	}
-	inTouch := protocol.InTouch(ms, now)
-	counts, held := map[pair]int{}, map[pair]bool{}
+	links = slices.DeleteFunc(links, func(m protocol.Msg) bool { return byAddr[m.From] == nil || byAddr[m.To] == nil || m.From == m.To })
+	inTouch := protocol.InTouch(links, now)
+	counts := map[pair]int{}
 	latest := map[string]int64{}
 	topics := map[pair]protocol.Msg{} // each link's latest message with a topic: what the two agents talk about now
 	first := map[pair]int64{}         // when each link's exchange began, in the window: the oldest keys its constellation
-	for _, l := range links {
-		m, k := l.m, pair{min(l.m.From, l.m.To), max(l.m.From, l.m.To)}
+	for _, m := range links {
+		k := pair{min(m.From, m.To), max(m.From, m.To)}
 		if !inTouch[[2]string{k.a, k.b}] || now.Sub(time.UnixMilli(m.At)) > touchWindow {
 			continue
 		}
@@ -242,7 +224,6 @@ func buildBoard(s ipc.Snapshot, now time.Time, sc scope) *board {
 			first[k] = m.At
 		}
 		counts[k]++
-		held[k] = held[k] || l.held
 		latest[m.From], latest[m.To] = max(latest[m.From], m.At), max(latest[m.To], m.At)
 		if m.Topic != "" && m.At >= topics[k].At {
 			topics[k] = m
@@ -307,7 +288,7 @@ func buildBoard(s ipc.Snapshot, now time.Time, sc scope) *board {
 		pairs[root] = append(pairs[root], k)
 	}
 	for root, ms := range members {
-		g := b.group(root, ms, pairs[root], counts, held, latest)
+		g := b.group(root, ms, pairs[root], counts, latest)
 		// keyed by its oldest exchange, not by whichever member sorts first: an agent joining or leaving keeps the
 		// constellation's pin, fold and place in [ and ]
 		oldest := slices.MinFunc(pairs[root], func(x, y pair) int { return cmp.Or(cmp.Compare(first[x], first[y]), cmp.Compare(x.a, y.a)) })
@@ -456,7 +437,7 @@ func rankMine(ms []*agentRef) int {
 // pair is two agents' addresses, the smaller first.
 type pair struct{ a, b string }
 
-func (b *board) group(root string, ms []*agentRef, pairs []pair, counts map[pair]int, held map[pair]bool, latest map[string]int64) *group {
+func (b *board) group(root string, ms []*agentRef, pairs []pair, counts map[pair]int, latest map[string]int64) *group {
 	slices.SortFunc(ms, func(x, y *agentRef) int { // yours first, then by person, so one person's agents sit together
 		return cmp.Or(boolRank(y.mine)-boolRank(x.mine), cmp.Compare(b.colours[x.person], b.colours[y.person]),
 			cmp.Compare(x.person, y.person), cmp.Compare(x.a.Name, y.a.Name))
@@ -480,7 +461,7 @@ func (b *board) group(root string, ms []*agentRef, pairs []pair, counts map[pair
 	}
 	for _, k := range pairs {
 		i, j := idx[k.a], idx[k.b]
-		g.links = append(g.links, link{a: min(i, j), b: max(i, j), between: ms[i].person != ms[j].person, held: held[k], count: counts[k]})
+		g.links = append(g.links, link{a: min(i, j), b: max(i, j), between: ms[i].person != ms[j].person, count: counts[k]})
 	}
 	slices.SortFunc(g.links, func(x, y link) int { return cmp.Or(cmp.Compare(x.a, y.a), cmp.Compare(x.b, y.b)) })
 	g.people = len(people)
@@ -632,10 +613,8 @@ func (b *board) assignPeople(me protocol.Person, people []protocol.Person) {
 	}
 }
 
-// buildNeeds lists what needs you, oldest first: your agents waiting for you, questions to you, messages a mute
-// holds for your agents, messages you sent that didn't get through, and teammates' questions by the way to your
-// agents whose answer waits for you to share it, or which wait for your go. Answers by the way delivered as messages
-// are not messages here.
+// buildNeeds lists what needs you, oldest first: your agents waiting for you, questions to you, and
+// messages you sent that didn't get through. Answers by the way delivered as messages are not messages here.
 func buildNeeds(s ipc.Snapshot, byAddr map[string]*agentRef, delivered map[string]bool, now time.Time) []need {
 	var out []need
 	for _, r := range byAddr {
@@ -656,27 +635,11 @@ func buildNeeds(s ipc.Snapshot, byAddr map[string]*agentRef, delivered map[strin
 				since: time.UnixMilli(m.At), ref: byAddr[m.From], msg: m})
 		}
 	}
-	for _, m := range s.Asks {
-		out = append(out, need{key: "need:held:" + m.ID, kind: needHeld, who: m.From, to: m.To, text: firstLine(m.Text),
-			since: time.UnixMilli(m.At), ref: byAddr[m.From], msg: m})
-	}
 	for _, m := range append(slices.Clone(s.Msgs), s.Outbox...) {
 		if why, ok := s.Failed[m.ID]; ok && !s.Done[m.ID] && !delivered[m.ID] {
 			out = append(out, need{key: "need:failed:" + m.ID, kind: needFailed, who: m.To, text: firstLine(m.Text), why: why,
 				since: time.UnixMilli(m.At), ref: byAddr[m.To], msg: m})
 		}
-	}
-	for _, a := range s.Asides {
-		kind := needAsideHeld
-		switch a.State {
-		case ipc.AsideHeld:
-		case ipc.AsideCold:
-			kind = needAsideCold
-		default:
-			continue
-		}
-		out = append(out, need{key: "need:btw:" + a.ID, kind: kind, who: a.From, to: a.To, text: firstLine(a.Question),
-			since: time.UnixMilli(a.At), ref: byAddr[a.To], btw: a, asker: askedBy(a, me)})
 	}
 	slices.SortFunc(out, func(x, y need) int { return cmp.Or(x.since.Compare(y.since), cmp.Compare(x.key, y.key)) })
 	return out

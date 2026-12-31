@@ -20,14 +20,14 @@ import (
 )
 
 // The hub's web pages are an Astro app in web/, built into webdist and served from the binary. The pages are static:
-// they ask the hub for what they show, as JSON, and the team page follows its stream. Rebuild them with make web.
+// they ask the hub for what they show, as JSON. Rebuild them with make web.
 
 //go:embed all:webdist
 var webFiles embed.FS
 
 var webdist, _ = fs.Sub(webFiles, "webdist")
 
-// page serves one of the app's pages, such as "team/index.html".
+// page serves one of the app's pages, such as "connect/index.html".
 func (h *Hub) page(file string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { h.servePage(w, http.StatusOK, file) }
 }
@@ -121,16 +121,6 @@ func (h *Hub) apiHome(w http.ResponseWriter, _ *http.Request, me store.User) {
 	slices.SortFunc(devs, func(a, b device) int { return b.Created.Compare(a.Created) })
 	writeJSON(w, http.StatusOK, map[string]any{"brew": "brew install " + release.Tap, "join": "murmur join " + h.cfg.PublicURL,
 		"install": "curl -fsSL " + h.cfg.PublicURL + "/install.sh | sh", "devices": devs})
-}
-
-// apiTeam is the team as the team page shows it, once; the page then follows /team/events.
-func (h *Hub) apiTeam(w http.ResponseWriter, _ *http.Request, me store.User) {
-	v, ok := h.teamFor(me.Email)
-	if !ok {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "You are no longer on this team."})
-		return
-	}
-	writeJSON(w, http.StatusOK, v)
 }
 
 // readJSON reads a page's JSON request into v, at most 256 KB, and answers 400 itself when it can't.

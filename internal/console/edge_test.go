@@ -169,7 +169,7 @@ func keyPress(k string) tea.KeyPressMsg {
 }
 
 // everyKey is every key the board and the thread take.
-var everyKey = []string{"x", "y", "enter", "r", "w", "g", "N", "i", "o", "c", "space", "z", "p", ":", "?", "/", "*", "n", "[", "]",
+var everyKey = []string{"x", "enter", "r", "w", "g", "N", "i", "o", "c", "space", "p", ":", "?", "/", "*", "n", "[", "]",
 	"h", "l", "home", "end", "up", "down", "t", "m", "a", "esc"}
 
 // Every key, then every key again, on an empty board, before sign-in with nobody, on a need that went away between
@@ -248,17 +248,15 @@ func TestFilterTakesAnyText(t *testing.T) {
 		if got := len(b.lone) + len(b.quiet) + len(b.groups); want != 12 && got != want || want == 12 && b.agents != 12 {
 			t.Errorf("%q: %d rows, want %d", filter, got, want)
 		}
-		if len(b.needs) != 4 {
+		if len(b.needs) != 2 {
 			t.Errorf("%q: %d needs", filter, len(b.needs))
 		}
 	}
 }
 
-// A search in a sheet that matches nothing, then ↓ and ⏎, closes it and does nothing; in the mute sheet, d and f
-// pick nothing and go to the search.
+// A search in a sheet that matches nothing, then ↓ and ⏎, closes it and does nothing.
 func TestSheetWithNothingMatching(t *testing.T) {
-	for _, keys := range [][]string{{":", "q", "q", "q", "q", "down", "enter"}, {"?", "§", "down", "down", "enter"},
-		{"z", "q", "q", "q", "q", "down", "d", "f", "enter"}} {
+	for _, keys := range [][]string{{":", "q", "q", "q", "q", "down", "enter"}, {"?", "§", "down", "down", "enter"}} {
 		m := demo(110, 30, dark)
 		m.screen()
 		m.selected = "agent:carol/billing-2"
@@ -373,7 +371,6 @@ func TestOwnAgentsTextIsCleaned(t *testing.T) {
 		{ID: "o2", From: "alice/api-9b", To: "carol/billing-2", Text: "sending" + evil, At: at}}
 	s.Sending, s.Failed = []string{"o2"}, map[string]string{"o1": "nobody called bob" + evil}
 	s.Msgs = append(s.Msgs, protocol.Msg{ID: "nd-o1", From: protocol.System, To: "alice", Text: "not delivered to bob" + evil, At: at})
-	s.Mutes = append(s.Mutes, "agent bob/main-1"+evil)
 	m := demo(160, 50, dark)
 	m.setSnap(s)
 	text, _ := m.screen()
@@ -429,15 +426,15 @@ func TestPullRequestLinksAreWebPages(t *testing.T) {
 
 // The plain mode's commands take extra spaces, and refuse a missing argument, a number that names no need of the
 // kind (0, negative, too big, not ASCII digits) and an empty answer, without asking the daemon. done marks a question
-// or a failed message, or says an agent murmur thinks waits for you doesn't; never a held message.
+// or a failed message, or says an agent murmur thinks waits for you doesn't.
 func TestPlainCommands(t *testing.T) {
-	// 1 an approval, 2 carol's question by the way, 3 dave's question, 4 the failed message, 5 the held one
+	// 1 an approval, 2 dave's question, 3 the failed message
 	s := failedTo("online")
 	var asked []ipc.Request
 	fake := func(r ipc.Request) (ipc.Reply, error) { asked = append(asked, r); return ipc.Reply{OK: true}, nil }
 	for line, want := range map[string]string{
-		"y   5": "approve h1", "x 5": "decline h1", "reply  3   ok, merge it": "send dave ok, merge it", "done 3": "done m6",
-		"done 4": "done f1", "done 1": "dismiss alice/api-1a", "send  bob   hi": "send bob hi", "mute bob/main-1 1h": "mute bob/main-1 1h",
+		"reply  2   ok, merge it": "send dave ok, merge it", "done   2": "done m6",
+		"done 3": "done f1", "done 1": "dismiss alice/api-1a", "send  bob   hi": "send bob hi",
 	} {
 		asked = nil
 		if reply, _ := command(s, line, demoNow, fake); len(asked) != 1 || strings.HasPrefix(reply, "Say") {
@@ -448,9 +445,9 @@ func TestPlainCommands(t *testing.T) {
 			t.Errorf("%q asked %q, want %q", line, got, want)
 		}
 	}
-	for _, line := range []string{"y", "x", "y 0", "y -5", "y 6", "y 99999999999999999999", "y ５", "y ٥", "y 5.0", "y 0x5", "y 1",
-		"x 4", "done", "done 5", "done 9", "reply", "reply 3", "reply 3    ", "reply two ok", "send", "send bob",
-		"send bob  \t ", "mute"} {
+	for _, line := range []string{"done", "done 0", "done -2", "done 4", "done 99999999999999999999", "done ２", "done ٢", "done 2.0",
+		"done 0x2", "reply", "reply 2", "reply 2    ", "reply two ok", "send", "send bob",
+		"send bob  \t "} {
 		asked = nil
 		if reply, _ := command(s, line, demoNow, fake); len(asked) != 0 || reply == "" {
 			t.Errorf("%q: %q, asked %+v", line, reply, asked)
@@ -459,11 +456,11 @@ func TestPlainCommands(t *testing.T) {
 }
 
 // x in a thread marks its messages done, the failed one only the outbox has too; a thread with no messages, or only
-// murmur's notes, asks nothing. A held message decided on another screen says what the daemon says.
-func TestThreadDoneAndHeldDecidedElsewhere(t *testing.T) {
+// murmur's notes, asks nothing. What the daemon refuses is said.
+func TestThreadDone(t *testing.T) {
 	asked := fakeDaemon(t, func(r ipc.Request) ipc.Reply {
-		if r.Op == "approve" {
-			return ipc.Reply{Err: "that message was let through or dropped already"}
+		if r.ID == "m6" {
+			return ipc.Reply{Err: "the history is full"}
 		}
 		return ipc.Reply{OK: true}
 	})
@@ -487,32 +484,32 @@ func TestThreadDoneAndHeldDecidedElsewhere(t *testing.T) {
 			t.Fatalf("x leaves the thread of %s open", sel)
 		}
 	}
-	m.selected = "need:held:h1"
-	_, cmd := m.Update(keyPress("y"))
+	m.selected = "need:msg:m6"
+	_, cmd := m.Update(keyPress("x"))
 	m.Update(cmd())
 	var ops []string
 	for _, r := range asked() {
 		ops = append(ops, r.Op+" "+strings.Join(r.IDs, ",")+r.ID)
 	}
-	if want := []string{"done f1", "approve h1"}; !slices.Equal(ops, want) {
+	if want := []string{"done f1", "done m6"}; !slices.Equal(ops, want) {
 		t.Errorf("the daemon was asked %v, want %v", ops, want)
 	}
-	if !m.outcome.err || m.outcome.text != "that message was let through or dropped already" {
+	if !m.outcome.err || m.outcome.text != "the history is full" {
 		t.Errorf("the outcome says %+v", m.outcome)
 	}
 }
 
 // A need's number in the plain mode is its place in the list as it was last printed: a question arriving since, which
-// sorts before it, doesn't turn "x 4" onto another message.
+// sorts before it, doesn't turn "done 2" onto another message.
 func TestPlainNumbersAreThoseListed(t *testing.T) {
 	listed := demoSnapshot(demoNow)
 	last := demoSnapshot(demoNow)
 	last.Msgs = append(last.Msgs, protocol.Msg{ID: "q0", From: "bob", To: "alice", Text: "lunch?", At: demoNow.Add(-3 * time.Hour).UnixMilli()})
 	var asked ipc.Request
 	fake := func(r ipc.Request) (ipc.Reply, error) { asked = r; return ipc.Reply{OK: true}, nil }
-	snap, _ := numbered("x 4", last, listed)
-	if _, _ = command(snap, "x 4", demoNow, fake); asked.Op != "decline" || asked.ID != "h1" {
-		t.Fatalf("x 4 asked %+v", asked)
+	snap, _ := numbered("done 2", last, listed)
+	if _, _ = command(snap, "done 2", demoNow, fake); asked.Op != "done" || asked.ID != "m6" {
+		t.Fatalf("done 2 asked %+v", asked)
 	}
 	if _, now := numbered("needs", last, listed); len(now.Msgs) != len(last.Msgs) {
 		t.Fatal("needs doesn't list the needs as they are now")

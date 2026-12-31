@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The event log: sign-ins, laptops, people, settings and announcements, newest first. Never a message's text.
+  // The event log: sign-ins, laptops, people and settings, newest first. Never a message's text.
   import { onMount } from 'svelte'
   import AdminFrame from './AdminFrame.svelte'
   import { getEvents, type Events } from '../../lib/admin'
@@ -17,7 +17,7 @@
 <AdminFrame page="events" title="Events">
   {#snippet children()}
     {#if view}
-      <p class="mb-6 text-sm text-muted">Sign-ins, laptops, people, settings and announcements, newest first. Never the text of a message.</p>
+      <p class="mb-6 text-sm text-muted">Sign-ins, laptops, people and settings, newest first. Never the text of a message.</p>
       {#if view.events.length === 0}<p class="text-muted">Nothing yet.</p>{:else}
         <table class="w-full text-sm">
           <tbody>

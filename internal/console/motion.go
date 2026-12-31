@@ -1,7 +1,6 @@
 package console
 
 import (
-	"fmt"
 	"image/color"
 	"os"
 	"strings"
@@ -106,12 +105,9 @@ func (m *model) noticeChanges(old ipc.Snapshot, before []need) tea.Cmd {
 	for _, x := range old.Msgs {
 		seen[x.ID] = true
 	}
-	for _, x := range old.Asks {
-		seen[x.ID] = true
-	}
 	var cmds []tea.Cmd
 	sent, delivered := false, m.board().delivered
-	for _, x := range append(now.Msgs, now.Asks...) {
+	for _, x := range now.Msgs {
 		if seen[x.ID] || delivered[x.ID] {
 			continue
 		}
@@ -154,13 +150,6 @@ func needSentence(n need) string {
 		return n.who + " needs you: " + n.text
 	case needQuestion:
 		return n.who + " asks you: " + n.text
-	case needHeld:
-		return "a mute holds a message from " + n.who + " to " + n.to
-	case needAsideHeld:
-		return n.asker + " asked your " + agentName(n.to) + " by the way; the answer waits for you"
-	case needAsideCold:
-		return fmt.Sprintf("%s asked your %s by the way, idle long: its copy would read %s tokens, and waits for your go",
-			n.asker, agentName(n.to), tokens(n.btw.Cold))
 	}
 	return "not delivered to " + n.who + ": " + n.why
 }

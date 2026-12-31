@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,11 +27,9 @@ import (
 // the agent's conversation answers, on the laptop of the agent's person, and the agent never sees the question:
 // questions and answers stay out of hook answers, inboxes and the message history. A question from this laptop (its
 // person's, or one of its agents') for one of this laptop's agents runs here, with no hub. Any other goes through the
-// hub to the laptop holding the agent, which answers it: at once for its own person and their agents; for a teammate
-// or a teammate's agent as its person chose (each answer waits for them, answers go on their own, or teammates can't
-// ask). A teammate's question for an agent idle for over an hour waits for its person's go before the copy runs: a
-// cold copy reads the whole conversation again at full price. An agent waits for its answer less than a minute, as
-// its tool call does: an answer that comes later reaches it as a message.
+// hub to the laptop holding the agent, which answers it, unless a teammate or a teammate's agent asks and its person
+// turned their questions off. An agent waits for its answer less than a minute, as its tool call does: an answer that
+// comes later reaches it as a message.
 
 const (
 	copyWait   = 2 * time.Minute // how long a copy has to answer
@@ -40,7 +37,6 @@ const (
 	maxCopies  = 2               // copies running at once on a laptop
 	maxLine    = 2               // questions waiting behind a session's copy; one more is refused
 	btwPerHour = 20              // teammates' questions this laptop answers in an hour: the copies are its person's cost
-	coldAfter  = time.Hour       // an agent idle this long has its person's go before a teammate's copy reads it all
 	asideTTL   = 24 * time.Hour  // how long a question waits for its answer, and is kept after it last changed
 	btwEvery   = 2 * time.Minute // how often btwTick runs
 	btwWait    = 2 * time.Minute // how long btw-wait waits for an answer
@@ -89,7 +85,7 @@ func btwKey(b protocol.Btw) string {
 // final says the answer is in, or won't come.
 func (a *aside) final() bool { return a.State == ipc.AsideAnswered || a.State == ipc.AsideFailed }
 
-// told is the aside as its asker hears it: never a held answer, nor what a sign-in failure says of this laptop.
+// told is the aside as its asker hears it: never what a sign-in failure says of this laptop.
 func (a *aside) told() protocol.Btw {
 	b := protocol.Btw{ID: a.ID, From: a.From, To: a.To, At: time.Now().UnixMilli()}
 	switch a.State {
@@ -99,8 +95,6 @@ func (a *aside) told() protocol.Btw {
 		b.Err, b.Tokens = cmp.Or(a.Told, a.Err), a.Tokens
 	case ipc.AsideRunning:
 		b.Note = "being answered"
-	default:
-		b.Note = a.Note
 	}
 	return b
 }
@@ -141,7 +135,7 @@ func (d *Daemon) askBtw(req ipc.Request) ipc.Reply {
 	to := d.addressLocked(req.To)
 	person, agent := protocol.Split(to)
 	switch {
-	case agent == "" || strings.HasPrefix(to, protocol.RepoAddress):
+	case agent == "":
 		return ipc.Reply{Err: "ask one agent, like bob/main-1"}
 	case to == from:
 		return ipc.Reply{Err: "an agent can't ask itself by the way"}
@@ -568,18 +562,13 @@ func (d *Daemon) onBtw(b protocol.Btw) {
 	if !run {
 		d.tellAskerLocked(a)
 	}
-	cold, asked := a.State == ipc.AsideCold, *a
 	d.mu.Unlock()
 	if run {
 		go d.runAside(key)
 	}
-	if cold {
-		d.askedNotice(asked)
-	}
 }
 
-// admitLocked decides what happens to a question from the hub: it runs now, it waits for this person's go (cold), or
-// it is refused, with why in a.Err. Questions from this person and their agents, on their other laptops, never wait.
+// admitLocked decides what happens to a question from the hub: it runs now, or it is refused, with why in a.Err.
 func (d *Daemon) admitLocked(a *aside) bool {
 	me := d.me.Handle
 	person, agent := protocol.Split(a.To)
@@ -599,17 +588,12 @@ func (d *Daemon) admitLocked(a *aside) bool {
 		return refuse(d.unaskable(s))
 	case protocol.PersonOf(a.From) == me:
 		return true
-	case d.btwAnswers == ipc.BtwOff:
+	case d.btwOff:
 		return refuse(me + " turned questions by the way off")
 	case d.countedLocked() >= btwPerHour:
 		return refuse(fmt.Sprintf("%s's agents answer at most %d questions by the way an hour; ask again later", me, btwPerHour))
 	}
 	a.Counted = true
-	if idle := idleFor(s); idle > coldAfter && d.btwAnswers != ipc.BtwAll {
-		a.State, a.Cold = ipc.AsideCold, s.act.Tokens
-		a.Note = fmt.Sprintf("%s has been idle for %s; the question waits for %s's go", agent, howLong(idle), me)
-		return false
-	}
 	return true
 }
 
@@ -634,8 +618,7 @@ func (d *Daemon) countedLocked() int {
 	return n
 }
 
-// runAside runs the copy for aside key and settles it. A teammate's answer waits for this person unless they chose
-// auto or all; questions from this person and their agents never wait.
+// runAside runs the copy for aside key and settles it.
 func (d *Daemon) runAside(key string) {
 	d.mu.Lock()
 	a := d.asides[key]
@@ -666,8 +649,6 @@ func (d *Daemon) runAside(key string) {
 		case errors.As(err, &failed):
 			a.Told = "the copy failed on " + me + "'s laptop; " + me + " sees why"
 		}
-	case !a.Mine && protocol.PersonOf(a.From) != me && d.btwAnswers != ipc.BtwAuto && d.btwAnswers != ipc.BtwAll:
-		a.State, a.Answer, a.Note = ipc.AsideHeld, ans.Text, "answered; waits for "+me+" to share it"
 	default:
 		a.State, a.Answer, a.Note = ipc.AsideAnswered, ans.Text, ""
 	}
@@ -675,48 +656,9 @@ func (d *Daemon) runAside(key string) {
 	if !a.Mine {
 		d.tellAskerLocked(a)
 	}
-	held, asked := a.State == ipc.AsideHeld, *a
 	n := d.noticesLocked(a)
 	d.mu.Unlock()
-	if held {
-		d.askedNotice(asked)
-	}
 	d.showAll(n)
-}
-
-// btwVerdict is this person's word on a teammate's question: the held answer goes to the asker or is dropped; the
-// copy for a cold question runs, or the question is declined.
-func (d *Daemon) btwVerdict(op, id string) error {
-	d.mu.Lock()
-	var a *aside
-	for _, x := range d.asides {
-		if !x.Mine && x.ID == id && (x.State == ipc.AsideHeld || x.State == ipc.AsideCold) && (a == nil || x.At > a.At) {
-			a = x
-		}
-	}
-	if a == nil {
-		d.mu.Unlock()
-		return errors.New("no question by the way waits for you under that id")
-	}
-	me, run := d.me.Handle, false
-	switch {
-	case op == "btw-approve" && a.State == ipc.AsideHeld:
-		a.State, a.Note = ipc.AsideAnswered, ""
-	case op == "btw-approve":
-		a.State, a.Note, run = ipc.AsideRunning, "", true
-	case a.State == ipc.AsideHeld:
-		a.State, a.Answer, a.Note, a.Err = ipc.AsideFailed, "", "", me+" didn't share the answer"
-	default:
-		a.State, a.Note, a.Err = ipc.AsideFailed, "", me+" declined the question"
-	}
-	d.keepAsideLocked(a)
-	d.tellAskerLocked(a)
-	key := a.key()
-	d.mu.Unlock()
-	if run {
-		go d.runAside(key)
-	}
-	return nil
 }
 
 // tellAskerLocked sends the asker where their question stands. An answer that can't go now goes when a hub that
@@ -732,12 +674,6 @@ func (d *Daemon) tellAskerLocked(a *aside) {
 		a.unsent = false
 	default:
 	}
-}
-
-// askedNotice tells this person a teammate's question waits for them: to run the copy, or to share its answer.
-func (d *Daemon) askedNotice(a aside) {
-	_, agent := protocol.Split(a.To)
-	d.show("Murmur: "+whoAsks(a.From, "")+" asks "+agent+" by the way", a.Question)
 }
 
 // whoAsks says who asks, from From: "alice", or "alice's agent main-1"; me's own, for a copy of me's agent, are "your
@@ -804,44 +740,36 @@ func (d *Daemon) restartedLocked() {
 	}
 }
 
-// setBtwAnswers saves how this laptop answers teammates' questions, and tells the hub what its agents now take.
+// setBtwAnswers saves whether this laptop answers teammates' questions, "on" or "off", and tells the hub what its agents
+// now take.
 func (d *Daemon) setBtwAnswers(v string) error {
-	switch v {
-	case ipc.BtwApprove, ipc.BtwAuto, ipc.BtwAll, ipc.BtwOff:
-	default:
-		return fmt.Errorf("%q: say approve, auto, all or off", v)
-	}
-	if v == ipc.BtwApprove {
-		v = ""
+	if v != "on" && v != "off" {
+		return fmt.Errorf("%q: say on or off", v)
 	}
 	cfg := config.Load()
-	cfg.BtwAnswers = v
+	cfg.BtwAnswers = strings.TrimPrefix(v, "on")
 	if err := config.Save(cfg); err != nil {
 		return err
 	}
 	d.mu.Lock()
-	d.btwAnswers = v
+	d.btwOff = v == "off"
 	d.mu.Unlock()
 	d.changed()
 	return nil
 }
 
-// btwOfLocked is what a session's agent tells the team about questions by the way (protocol.Agent.Btw): how its
-// person answers them; mine when they turned teammates' questions off, and only they and their agents ask it; nothing
+// btwOfLocked is what a session's agent tells the team about questions by the way (protocol.Agent.Btw): auto
+// when teammates can ask it; mine when its person turned their questions off, and only they and their agents can; nothing
 // when nobody can ask it through the hub: its coding tool can't copy a conversation, or can't on this laptop, or can't
 // copy this one, or the hub doesn't carry questions.
 func (d *Daemon) btwOfLocked(s *session) string {
 	switch {
 	case !d.hubBtw || !copies(d.askerOf(s.harness)) || d.unaskable(s) != "":
 		return ""
-	case d.btwAnswers == ipc.BtwOff:
+	case d.btwOff:
 		return protocol.BtwMine
-	case d.btwAnswers == ipc.BtwAuto, d.btwAnswers == ipc.BtwAll:
-		// ponytail: all goes out as auto, which every laptop reads; a teammate's console then says a question to a cold
-		// agent waits for its person's go, when it doesn't. A value of its own needs laptops that all read it.
-		return protocol.BtwAuto
 	}
-	return protocol.BtwApprove
+	return protocol.BtwAuto
 }
 
 // ---------------------------------------------------------------- the copy
@@ -1047,23 +975,6 @@ func stateOf(s *session) string {
 		return "idle for " + howLong(time.Since(time.UnixMilli(s.since)))
 	}
 	return "idle"
-}
-
-// idleFor is how long a session hasn't worked: since its transcript was last written, or since its status changed
-// for a session murmur reads no transcript of. A busy session isn't idle.
-func idleFor(s *session) time.Duration {
-	if s.status == protocol.StatusBusy {
-		return 0
-	}
-	if s.transcript != "" {
-		if st, err := os.Stat(s.transcript); err == nil {
-			return time.Since(st.ModTime())
-		}
-	}
-	if s.since > 0 {
-		return time.Since(time.UnixMilli(s.since))
-	}
-	return 0
 }
 
 // howLong says a duration as people read it at a glance: 45m, 3h, 2d.

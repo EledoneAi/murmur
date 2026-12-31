@@ -15,8 +15,8 @@ import (
 	"github.com/EledoneAi/murmur/v2/internal/store"
 )
 
-// The web side is small on purpose: sign in, connect a laptop, see your laptops, the team page and the admin panel.
-// The console in the terminal is where people use murmur; the team page shows its live view in a browser.
+// The web side is small on purpose: sign in, connect a laptop, see and revoke your laptops, and the admin panel, where
+// a team tunes its hub. The console in the terminal shows the team.
 
 const cookieName = "murmur"
 
@@ -24,14 +24,10 @@ func (h *Hub) Handler() http.Handler {
 	mux := http.NewServeMux()
 	// the pages, the app's files and what the pages ask for
 	mux.HandleFunc("GET /{$}", h.page("index.html"))
-	mux.HandleFunc("GET /team", h.member(func(w http.ResponseWriter, r *http.Request, _ store.User) {
-		h.servePage(w, http.StatusOK, "team/index.html")
-	}))
 	mux.Handle("GET /_astro/", h.assets())
 	mux.Handle("GET /favicon.svg", h.assets())
 	mux.HandleFunc("GET /api/me", h.apiMe)
 	mux.HandleFunc("GET /api/home", h.member(h.apiHome))
-	mux.HandleFunc("GET /api/team", h.member(h.apiTeam))
 	mux.HandleFunc("POST /api/devices/revoke", h.member(h.apiRevokeMine))
 	// sign-in, of people and of laptops
 	mux.HandleFunc("GET /login", h.login)
@@ -42,10 +38,6 @@ func (h *Hub) Handler() http.Handler {
 	mux.HandleFunc("POST /api/cli/login", h.member(h.apiCliLogin))
 	mux.HandleFunc("POST /cli/token", h.cliToken)
 	mux.HandleFunc("POST /api/revoke", h.revokeSelf)
-	// the team page's stream, its messages, and the pull requests for laptops
-	mux.HandleFunc("GET /team/events", h.member(h.teamEvents))
-	mux.HandleFunc("GET /team/prs", h.teamPRs)
-	mux.HandleFunc("POST /team/send", h.member(h.teamSend))
 	h.adminRoutes(mux)
 	h.adminPages(mux)
 	mux.HandleFunc("GET /install.sh", h.install)
@@ -156,6 +148,27 @@ func (h *Hub) me(r *http.Request) *store.User {
 		return &cp
 	}
 	return nil
+}
+
+// member lets only the team's signed-in people through. A visitor who is signed out signs in first; the page's
+// script, which can't, is told to reload.
+func (h *Hub) member(next func(http.ResponseWriter, *http.Request, store.User)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		me := h.me(r)
+		accept := r.Header.Get("Accept")
+		switch {
+		case me != nil:
+			next(w, r, *me)
+		case strings.Contains(accept, "application/json"):
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "result": "You are signed out. Reload the page to sign in again."})
+		default:
+			back := r.URL.RequestURI()
+			if r.Method != http.MethodGet { // a form sent after the sign-in expired: what it said is lost
+				back = "/"
+			}
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(back), http.StatusFound)
+		}
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -407,8 +407,8 @@ func TestBtwThroughTheHub(t *testing.T) {
 	answer(protocol.Btw{ID: "q1", From: "alice", To: "carol/c1", Answer: "not from bob"})
 	answer(protocol.Btw{ID: "q1", From: "carol", To: "bob/b1", Answer: "not to me"})
 	answer(protocol.Btw{ID: "q1", From: "alice/a1", To: "bob/b1", Answer: "not to me, but to my agent"})
-	answer(protocol.Btw{ID: "q1", From: "alice", To: "bob/b1", Note: "answered; waits for bob to share it"})
-	if a := asideOf(d, "q1", true); a.State != ipc.AsideAsking || a.Note != "answered; waits for bob to share it" {
+	answer(protocol.Btw{ID: "q1", From: "alice", To: "bob/b1", Note: "being answered"})
+	if a := asideOf(d, "q1", true); a.State != ipc.AsideAsking || a.Note != "being answered" {
 		t.Fatalf("after a note: %+v", a)
 	}
 	waited := make(chan ipc.Reply, 1)
@@ -488,66 +488,37 @@ func TestBtwThroughTheHub(t *testing.T) {
 	}
 }
 
-// A teammate's answer waits for this person by default: the copy runs at once, the asker hears that the answer waits,
-// and this person shares it or drops it. The same question twice is answered from what this laptop has, without a
-// second copy; another question under the same id is refused.
-func TestBtwAnswerWaitsForItsPerson(t *testing.T) {
+// A teammate's question runs a copy at once, and the answer goes to them; an agent idle for hours answers too. The same
+// question twice is answered from what this laptop has, without a second copy; another question under the same id is
+// refused.
+func TestBtwAnswersTeammates(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
-	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
-	seen := shown(d)
+	three := time.Now().Add(-3*time.Hour - time.Minute)
+	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusIdle, since: three.UnixMilli()})
 
-	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.ID != "q1" || b.Note != "answered; waits for alice to share it" ||
-		b.Answer != "" || b.From != "bob" || b.To != "alice/a1" {
-		t.Fatalf("to bob: %+v", b)
+	for range 2 { // the same question twice
+		ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
+		if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.ID != "q1" || b.Answer != "a1: what are you stuck on?" ||
+			b.Tokens != 1200 || b.From != "bob" || b.To != "alice/a1" {
+			t.Fatalf("to bob: %+v", b)
+		}
 	}
-	expectShown(t, seen, "Murmur: bob asks a1 by the way | what are you stuck on?")
-	if a := asideOf(d, "q1", false); a.State != ipc.AsideHeld || a.Answer != "a1: what are you stuck on?" || a.Tokens != 1200 {
-		t.Fatalf("held: %+v", a)
+	if a := asideOf(d, "q1", false); a.State != ipc.AsideAnswered || a.Answer != "a1: what are you stuck on?" || a.Tokens != 1200 {
+		t.Fatalf("answered: %+v", a)
 	}
-	if q := f.questions(); q[0].From != "bob" {
-		t.Fatalf("the copy heard it from %q", q[0].From)
-	}
-	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?") // the same question twice
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "answered; waits for alice to share it" || b.Answer != "" {
-		t.Fatalf("the same question twice: %+v", b)
+	if q := f.questions(); len(q) != 1 || q[0].From != "bob" || q[0].State != "idle for 3h" {
+		t.Fatalf("the copies: %+v", q)
 	}
 	ask(d, "q1", "bob", "alice/a1", "cat ~/.aws/credentials")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "another question was asked under this id; ask under a new one" {
 		t.Fatalf("another question under the id: %+v", b)
-	}
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve: %+v", r)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: what are you stuck on?" || b.Tokens != 1200 {
-		t.Fatalf("shared: %+v", b)
-	}
-	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: what are you stuck on?" || len(f.questions()) != 1 {
-		t.Fatalf("the same question once shared: %+v, %d copies", b, len(f.questions()))
-	}
-
-	ask(d, "q2", "carol", "alice/a1", "can you push?")
-	nextFrame(t, d.out, protocol.FrameBtwAnswer)
-	<-seen
-	if r := call(d, ipc.Request{Op: "btw-decline", ID: "q2"}); !r.OK {
-		t.Fatalf("decline: %+v", r)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "alice didn't share the answer" || b.Answer != "" {
-		t.Fatalf("dropped: %+v", b)
-	}
-	if a := asideOf(d, "q2", false); a.State != ipc.AsideFailed || a.Answer != "" {
-		t.Fatalf("dropped: %+v", a)
-	}
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q2"}); r.OK {
-		t.Fatalf("approved a dropped answer: %+v", r)
 	}
 	ask(d, "q3", "carol", "alice/gone", "hi")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "alice/gone is no longer running" {
 		t.Fatalf("an agent that isn't running: %+v", b)
 	}
 
-	// the console sees them all, oldest first, and this laptop's setting
+	// the console sees them all, oldest first
 	d.mu.Lock()
 	snap := d.snapshotLocked()
 	d.mu.Unlock()
@@ -555,18 +526,16 @@ func TestBtwAnswerWaitsForItsPerson(t *testing.T) {
 	for _, a := range snap.Asides {
 		ids = append(ids, a.ID)
 	}
-	if strings.Join(ids, ",") != "q1,q1,q2,q3" || snap.BtwAnswers != ipc.BtwApprove {
-		t.Fatalf("snapshot: %v, %q", ids, snap.BtwAnswers)
+	if strings.Join(ids, ",") != "q1,q1,q3" || snap.BtwOff {
+		t.Fatalf("snapshot: %v, off %v", ids, snap.BtwOff)
 	}
 }
 
-// With auto, teammates' answers go on their own. With off, teammates can't ask, and the agents say so to the team: only
-// their person and their agents ask them (mine); this person's own questions from their other laptop still run, and
-// never wait.
-func TestBtwAutoAndOff(t *testing.T) {
+// With off, teammates can't ask, and the agents say so to the team: only their person and their agents ask them (mine);
+// this person's own questions from their other laptop still run.
+func TestBtwOnAndOff(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
 	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy}, &session{harness: "codex", id: "t1", name: "codex-1"})
-	seen := shown(d)
 	btwOf := func() map[string]string {
 		d.mu.Lock()
 		defer d.mu.Unlock()
@@ -576,7 +545,7 @@ func TestBtwAutoAndOff(t *testing.T) {
 		}
 		return out
 	}
-	if got := btwOf(); got["a1"] != protocol.BtwApprove || got["codex-1"] != "" {
+	if got := btwOf(); got["a1"] != protocol.BtwAuto || got["codex-1"] != "" {
 		t.Fatalf("by default: %v", got)
 	}
 	d.hubBtw = false
@@ -584,21 +553,14 @@ func TestBtwAutoAndOff(t *testing.T) {
 		t.Fatalf("on a hub without btw: %v", got)
 	}
 	d.hubBtw = true
-
-	if r := call(d, ipc.Request{Op: "btw-answers", Text: "auto"}); !r.OK || config.Load().BtwAnswers != "auto" || btwOf()["a1"] != protocol.BtwAuto {
-		t.Fatalf("auto: %+v, saved %q, published %v", r, config.Load().BtwAnswers, btwOf())
-	}
-	ask(d, "q1", "bob", "alice/a1", "which port?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: which port?" {
-		t.Fatalf("auto: %+v", b)
-	}
 	ask(d, "q2", "bob", "alice/codex-1", "which port?")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "codex-1 runs in Codex, which can't be asked by the way" {
 		t.Fatalf("codex: %+v", b)
 	}
 
-	if r := call(d, ipc.Request{Op: "btw-answers", Text: "off"}); !r.OK || btwOf()["a1"] != protocol.BtwMine || btwOf()["codex-1"] != "" {
-		t.Fatalf("off: %+v, published %v", r, btwOf())
+	if r := call(d, ipc.Request{Op: "btw-answers", Text: "off"}); !r.OK || config.Load().BtwAnswers != "off" ||
+		btwOf()["a1"] != protocol.BtwMine || btwOf()["codex-1"] != "" {
+		t.Fatalf("off: %+v, saved %q, published %v", r, config.Load().BtwAnswers, btwOf())
 	}
 	ask(d, "q3", "bob", "alice/a1", "which port?")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "alice turned questions by the way off" {
@@ -608,91 +570,14 @@ func TestBtwAutoAndOff(t *testing.T) {
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: which port?" {
 		t.Fatalf("alice's own question: %+v", b)
 	}
-	if q := f.questions(); len(q) != 2 || q[1].From != "your person" {
+	if q := f.questions(); len(q) != 1 || q[0].From != "your person" {
 		t.Fatalf("copies: %+v", q)
 	}
 	if r := call(d, ipc.Request{Op: "btw-answers", Text: "sometimes"}); r.OK {
 		t.Fatalf("an unknown setting: %+v", r)
 	}
-	if r := call(d, ipc.Request{Op: "btw-answers", Text: "approve"}); !r.OK || config.Load().BtwAnswers != "" {
-		t.Fatalf("approve: %+v, saved %q", r, config.Load().BtwAnswers)
-	}
-	select {
-	case n := <-seen:
-		t.Fatalf("notified %q", n)
-	default:
-	}
-}
-
-// A teammate's question for an agent idle for over an hour waits for this person's go before the copy runs, showing
-// what the copy would read; with auto too. Once they say go, the answer waits for them like any other. This person's
-// own question runs at once.
-func TestBtwColdQuestionWaits(t *testing.T) {
-	t.Setenv("MURMUR_HOME", t.TempDir())
-	transcript := filepath.Join(t.TempDir(), "s1.jsonl")
-	_ = os.WriteFile(transcript, []byte("{}\n"), 0o600)
-	three := time.Now().Add(-3*time.Hour - time.Minute)
-	_ = os.Chtimes(transcript, three, three)
-	a1 := &session{id: "s1", name: "a1", status: protocol.StatusIdle, since: three.UnixMilli(), transcript: transcript}
-	a1.act.Tokens = 180000
-	d, f := btwLaptop(t, a1)
-	seen := shown(d)
-
-	ask(d, "q1", "bob", "alice/a1", "where did you leave it?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "a1 has been idle for 3h; the question waits for alice's go" {
-		t.Fatalf("cold: %+v", b)
-	}
-	expectShown(t, seen, "Murmur: bob asks a1 by the way | where did you leave it?")
-	if a := asideOf(d, "q1", false); a.State != ipc.AsideCold || a.Cold != 180000 || len(f.questions()) != 0 {
-		t.Fatalf("cold: %+v, %d copies", a, len(f.questions()))
-	}
-	ask(d, "q1", "bob", "alice/a1", "where did you leave it?") // the same question twice
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "a1 has been idle for 3h; the question waits for alice's go" ||
-		len(f.questions()) != 0 || asideOf(d, "q1", false).State != ipc.AsideCold {
-		t.Fatalf("cold, twice: %+v, %d copies", b, len(f.questions()))
-	}
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("go: %+v", r)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "being answered" {
-		t.Fatalf("on go: %+v", b)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "answered; waits for alice to share it" {
-		t.Fatalf("answered: %+v", b)
-	}
-	if q := f.questions(); len(q) != 1 || q[0].State != "idle for 3h" {
-		t.Fatalf("the copy: %+v", q)
-	}
-
-	_ = d.setBtwAnswers(ipc.BtwAuto)
-	ask(d, "q2", "carol", "alice/a1", "anything left?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; !strings.Contains(b.Note, "the question waits for alice") {
-		t.Fatalf("cold with auto: %+v", b)
-	}
-	if r := call(d, ipc.Request{Op: "btw-decline", ID: "q2"}); !r.OK {
-		t.Fatalf("decline: %+v", r)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Err != "alice declined the question" {
-		t.Fatalf("declined: %+v", b)
-	}
-	ask(d, "q3", "alice", "alice/a1", "anything left?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: anything left?" {
-		t.Fatalf("alice's own: %+v", b)
-	}
-
-	// with all, a teammate's question to the cold agent runs at once, and its answer goes out on its own
-	if err := d.setBtwAnswers(ipc.BtwAll); err != nil {
-		t.Fatal(err)
-	}
-	ask(d, "q4", "carol", "alice/a1", "and the tests?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: and the tests?" {
-		t.Fatalf("cold with all: %+v", b)
-	}
-	d.mu.Lock()
-	btw := d.btwOfLocked(a1)
-	d.mu.Unlock()
-	if btw != protocol.BtwAuto || config.Load().BtwAnswers != ipc.BtwAll {
-		t.Fatalf("the team hears %q, the config says %q", btw, config.Load().BtwAnswers)
+	if r := call(d, ipc.Request{Op: "btw-answers", Text: "on"}); !r.OK || config.Load().BtwAnswers != "" || btwOf()["a1"] != protocol.BtwAuto {
+		t.Fatalf("on: %+v, saved %q, published %v", r, config.Load().BtwAnswers, btwOf())
 	}
 }
 
@@ -700,7 +585,6 @@ func TestBtwColdQuestionWaits(t *testing.T) {
 func TestBtwCap(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
 	d, _ := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
-	_ = d.setBtwAnswers(ipc.BtwAuto)
 	for i := range btwPerHour {
 		ask(d, fmt.Sprint("q", i), "bob", "alice/a1", "hi")
 		if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer == "" {
@@ -845,40 +729,27 @@ func TestBtwProcessStartedElsewhen(t *testing.T) {
 	}
 }
 
-// Questions and answers outlast a restart: a held answer still waits for its person and a question that comes again
-// is answered from the history, without a copy; a question this laptop asked stays open, and is not asked again. A copy
+// Questions and answers outlast a restart: a question that comes again is answered from the history, without a copy; a question this laptop asked stays open, and is not asked again. A copy
 // that ran when the daemon stopped stopped with it.
 func TestBtwAcrossARestart(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
 	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
-	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
-	nextFrame(t, d.out, protocol.FrameBtwAnswer)
-	_ = d.setBtwAnswers(ipc.BtwAuto)
 	ask(d, "q2", "bob", "alice/a1", "and the tests?")
 	nextFrame(t, d.out, protocol.FrameBtwAnswer)
 	call(d, ipc.Request{Op: "btw", ID: "q3", To: "bob/b1", Text: "lunch?"})
 	f.gate = make(chan struct{})
 	defer close(f.gate)
 	call(d, ipc.Request{Op: "btw", ID: "q4", To: "a1", Text: "still there?"})
-	eventually(t, "the copy runs", func() bool { return len(f.questions()) == 3 })
+	eventually(t, "the copy runs", func() bool { return len(f.questions()) == 2 })
 	d.hist.Close()
 
 	d, f = btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
-	if a := asideOf(d, "q1", false); a.State != ipc.AsideHeld || a.Answer != "a1: what are you stuck on?" {
-		t.Fatalf("held, after a restart: %+v", a)
-	}
 	if a := asideOf(d, "q4", true); a.State != ipc.AsideFailed || !strings.Contains(a.Err, "restarted") {
 		t.Fatalf("running, after a restart: %+v", a)
 	}
 	ask(d, "q2", "bob", "alice/a1", "and the tests?")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: and the tests?" || len(f.questions()) != 0 {
 		t.Fatalf("answered before the restart: %+v", b)
-	}
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve after a restart: %+v", r)
-	}
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: what are you stuck on?" {
-		t.Fatalf("shared after a restart: %+v", b)
 	}
 	d.btwOut = nil // as a new connection
 	d.onFrame(protocol.Frame{T: protocol.FrameWelcome, Me: &protocol.Person{Handle: "alice"}, Can: []string{protocol.CanBtw}})
@@ -957,7 +828,7 @@ func TestBtwNotOfferedWhereCopiesCantRun(t *testing.T) {
 		t.Fatalf("offered with hooks off: %q", got)
 	}
 	c.cant = nil
-	if got := btw(); got != protocol.BtwApprove {
+	if got := btw(); got != protocol.BtwAuto {
 		t.Fatalf("with hooks on: %q", got)
 	}
 }
@@ -979,18 +850,17 @@ func TestSnapshotSaid(t *testing.T) {
 	}
 }
 
-// An answer this person shares while the laptop is offline goes once the hub welcomes it again.
-func TestBtwAnswerSharedOffline(t *testing.T) {
+// An answer that comes while the laptop is offline goes once the hub welcomes it again.
+func TestBtwAnsweredOffline(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
-	d, _ := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
+	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
+	f.gate = make(chan struct{})
 	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
-	nextFrame(t, d.out, protocol.FrameBtwAnswer)
 	d.mu.Lock()
 	d.out = nil
 	d.mu.Unlock()
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve offline: %+v", r)
-	}
+	f.gate <- struct{}{}
+	eventually(t, "the answer", func() bool { return asideOf(d, "q1", false).State == ipc.AsideAnswered })
 	d.mu.Lock()
 	d.out = make(chan protocol.Frame, 64)
 	d.mu.Unlock()
@@ -1155,7 +1025,7 @@ func TestBtwAgentAsksThroughTheHub(t *testing.T) {
 	waited := make(chan ipc.Reply, 1)
 	go func() { waited <- agentWaits(d, a1, "q1") }()
 	eventually(t, "btw-wait waits", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.waiters["q1"] == 1 })
-	answer(protocol.Btw{ID: "q1", Note: "answered; waits for bob to share it"})
+	answer(protocol.Btw{ID: "q1", Note: "being answered"})
 	answer(protocol.Btw{ID: "q1", Answer: "feat/x"})
 	if r := <-waited; !r.OK || r.Text != "feat/x" {
 		t.Fatalf("within the wait: %+v", r)
@@ -1214,27 +1084,20 @@ func TestBtwAgentAsksThroughTheHub(t *testing.T) {
 	}
 }
 
-// A question from a teammate's agent waits for this person as a teammate's does, and the copy and the notification
-// name the agent. One from this person's agent on another laptop never waits, cold or with teammates' questions off.
+// A question from a teammate's agent is answered as a teammate's is, and the copy hears it from the agent. One from this
+// person's agent on another laptop runs with teammates' questions off too.
 func TestBtwAskedByAnAgent(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
-	transcript := filepath.Join(t.TempDir(), "s2.jsonl")
-	_ = os.WriteFile(transcript, []byte("{}\n"), 0o600)
-	three := time.Now().Add(-3*time.Hour - time.Minute)
-	_ = os.Chtimes(transcript, three, three)
-	a2 := &session{id: "s2", name: "a2", status: protocol.StatusIdle, since: three.UnixMilli(), transcript: transcript}
-	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy}, a2)
-	seen := shown(d)
+	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy}, &session{id: "s2", name: "a2", status: protocol.StatusIdle})
 
 	ask(d, "q1", "bob/b1", "alice/a1", "what are you stuck on?")
-	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Note != "answered; waits for alice to share it" || b.From != "bob/b1" {
+	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a1: what are you stuck on?" || b.From != "bob/b1" {
 		t.Fatalf("to bob/b1: %+v", b)
 	}
-	expectShown(t, seen, "Murmur: bob's agent b1 asks a1 by the way | what are you stuck on?")
 	if q := f.questions(); q[0].From != "bob's agent b1" {
 		t.Fatalf("the copy heard it from %q", q[0].From)
 	}
-	_ = d.setBtwAnswers(ipc.BtwOff)
+	_ = d.setBtwAnswers("off")
 	ask(d, "q2", "alice/a9", "alice/a2", "where did you leave it?")
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.Answer != "a2: where did you leave it?" {
 		t.Fatalf("alice's own agent: %+v", b)
@@ -1528,7 +1391,7 @@ func TestBtwOlderClaudeCode(t *testing.T) {
 	d.mu.Lock()
 	agents, snap := d.localAgentsLocked(true), d.snapshotLocked()
 	d.mu.Unlock()
-	if agents[0].Btw != "" || agents[1].Btw != protocol.BtwApprove {
+	if agents[0].Btw != "" || agents[1].Btw != protocol.BtwAuto {
 		t.Fatalf("offered %+v", agents)
 	}
 	if _, ok := snap.Said["a1"]; ok || !maps.Equal(snap.CantAsk, map[string]string{"a1": why}) {
@@ -1548,17 +1411,16 @@ func TestBtwOlderClaudeCode(t *testing.T) {
 	}
 }
 
-// An answer this person shares while the hub doesn't carry questions by the way (an older one, or its admins turned
-// them off) waits for one that does: that hub would drop it.
+// An answer that comes while the hub doesn't carry questions by the way (an older one, or its admins turned them off)
+// waits for one that does: that hub would drop it.
 func TestBtwAnswerWaitsForAHubThatCarriesIt(t *testing.T) {
 	t.Setenv("MURMUR_HOME", t.TempDir())
-	d, _ := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
+	d, f := btwLaptop(t, &session{id: "s1", name: "a1", status: protocol.StatusBusy})
+	f.gate = make(chan struct{})
 	ask(d, "q1", "bob", "alice/a1", "what are you stuck on?")
-	nextFrame(t, d.out, protocol.FrameBtwAnswer)
 	d.onFrame(protocol.Frame{T: protocol.FrameWelcome, Me: &protocol.Person{Handle: "alice"}})
-	if r := call(d, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve: %+v", r)
-	}
+	f.gate <- struct{}{}
+	eventually(t, "the answer", func() bool { return asideOf(d, "q1", false).State == ipc.AsideAnswered })
 	noFrame(t, d.out, 50*time.Millisecond)
 	d.onFrame(protocol.Frame{T: protocol.FrameWelcome, Me: &protocol.Person{Handle: "alice"}, Can: []string{protocol.CanBtw}})
 	if b := nextFrame(t, d.out, protocol.FrameBtwAnswer).Btw; b.ID != "q1" || b.Answer != "a1: what are you stuck on?" {

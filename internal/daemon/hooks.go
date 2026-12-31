@@ -126,27 +126,12 @@ func (d *Daemon) inRepoLocked(repo, self string) []string {
 	return lines
 }
 
-// waitingLocked says what waits for agent self: messages a mute holds for its person to pass on, and murmur's
-// notes, held while it was idle.
+// waitingLocked says how many of murmur's notes wait for agent self, held while it was idle.
 func (d *Daemon) waitingLocked(self string) string {
-	if self == "" {
-		return ""
-	}
-	var from []string
-	for _, m := range d.asks {
-		if q := fmt.Sprintf("%q", m.From); m.To == d.me.Handle+"/"+self && !slices.Contains(from, q) {
-			from = append(from, q)
-		}
-	}
-	slices.Sort(from)
-	var parts []string
-	if len(from) > 0 {
-		parts = append(parts, "messages from "+strings.Join(from, ", ")+", held by a mute until your person passes them on in the murmur console")
-	}
 	if n := len(d.held[self]); n > 0 {
-		parts = append(parts, fmt.Sprintf("%d murmur notes, which arrive once you start working", n))
+		return fmt.Sprintf("%d murmur notes, which arrive once you start working", n)
 	}
-	return strings.Join(parts, "; ")
+	return ""
 }
 
 // shortTitle cuts a title another agent's model wrote to about 80 characters: enough to say what it works on.
