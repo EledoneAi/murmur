@@ -10,12 +10,12 @@ import (
 	"os"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/bus"
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/hub"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
-	"github.com/EledoneAi/murmur/v2/internal/store"
+	"github.com/EledoneAi/murmur/v3/internal/bus"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/hub"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/store"
 )
 
 // solo runs the hub of a laptop on its own (murmur solo) inside this daemon: in memory, on 127.0.0.1 only, with no

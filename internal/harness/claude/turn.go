@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"slices"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // Where the agent's turn stands (harness.Activity.Turn), from the lines of its transcript that move it: an answer, a

@@ -22,8 +22,8 @@ builds:
     # the laptop binary leaves out the hub's server-only stores and buses: see internal/store/laptop.go
     tags: [laptop]
     ldflags:
-      - -s -w -X github.com/EledoneAi/murmur/v2/internal/release.Version={{ .Version }}
-      - -X github.com/EledoneAi/murmur/v2/internal/release.Key={{ envOrDefault "MURMUR_RELEASE_PUBKEY" "" }}
+      - -s -w -X github.com/EledoneAi/murmur/v3/internal/release.Version={{ .Version }}
+      - -X github.com/EledoneAi/murmur/v3/internal/release.Key={{ envOrDefault "MURMUR_RELEASE_PUBKEY" "" }}
     goos: [darwin, linux]
     goarch: [amd64, arm64]
     mod_timestamp: "{{ .CommitTimestamp }}"
@@ -39,8 +39,8 @@ builds:
     env: [CGO_ENABLED=0]
     flags: [-trimpath]
     ldflags:
-      - -s -w -X github.com/EledoneAi/murmur/v2/internal/release.Version={{ .Version }}
-      - -X github.com/EledoneAi/murmur/v2/internal/release.Key={{ envOrDefault "MURMUR_RELEASE_PUBKEY" "" }}
+      - -s -w -X github.com/EledoneAi/murmur/v3/internal/release.Version={{ .Version }}
+      - -X github.com/EledoneAi/murmur/v3/internal/release.Key={{ envOrDefault "MURMUR_RELEASE_PUBKEY" "" }}
     goos: [linux, darwin]
     goarch: [amd64, arm64]
     mod_timestamp: "{{ .CommitTimestamp }}"

@@ -6,7 +6,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/eledoneai/murmur-hub
-  # Empty means the chart's appVersion. Pin a release, for example "2.0.1".
+  # Empty means the chart's appVersion. Pin a release, for example "3.0.0".
   tag: ""
   pullPolicy: IfNotPresent
 

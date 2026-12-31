@@ -10,7 +10,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 var ErrNotFound = errors.New("not found")

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/store"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/store"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )

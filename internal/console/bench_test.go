@@ -8,9 +8,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
 )
 
 // The console's costs, on the demo team and on teams of 10, 100 and 500 people with four agents each and the 300

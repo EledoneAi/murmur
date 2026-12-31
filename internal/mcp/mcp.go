@@ -15,12 +15,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/harness/hookish"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
-	"github.com/EledoneAi/murmur/v2/internal/setup"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness/hookish"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/setup"
 )
 
 // The MCP server gives agents three tools, `who`, `send` and `btw`. A harness starts it as a child process, so its

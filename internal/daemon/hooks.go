@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/gitscan"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/gitscan"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 const (

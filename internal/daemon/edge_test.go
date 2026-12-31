@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // Edge cases: answers that come as a send stops waiting, connections that drop mid-send, requests no client should

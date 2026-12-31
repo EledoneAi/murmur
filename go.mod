@@ -1,4 +1,4 @@
-module github.com/EledoneAi/murmur/v2
+module github.com/EledoneAi/murmur/v3
 
 go 1.27.5
 

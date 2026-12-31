@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
 )
 
 // teamDaemon answers as the daemon does: who lists the team, send refuses a message without a recipient or text and

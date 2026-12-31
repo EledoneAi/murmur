@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // What each harness's hooks print is one line of valid JSON, whatever murmur's text holds, and every string that

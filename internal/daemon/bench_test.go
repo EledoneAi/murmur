@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
 )
 
 // What the daemon pays to tell a console about a change, for a laptop with eight sessions in a team of 10, 100 or 500

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // ---------------------------------------------------------------- registry

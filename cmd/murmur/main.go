@@ -9,15 +9,15 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
-	"github.com/EledoneAi/murmur/v2/internal/console"
-	"github.com/EledoneAi/murmur/v2/internal/daemon"
-	"github.com/EledoneAi/murmur/v2/internal/harness"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
-	"github.com/EledoneAi/murmur/v2/internal/mcp"
-	"github.com/EledoneAi/murmur/v2/internal/release"
-	"github.com/EledoneAi/murmur/v2/internal/setup"
-	"github.com/EledoneAi/murmur/v2/internal/update"
+	"github.com/EledoneAi/murmur/v3/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/console"
+	"github.com/EledoneAi/murmur/v3/internal/daemon"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/mcp"
+	"github.com/EledoneAi/murmur/v3/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/setup"
+	"github.com/EledoneAi/murmur/v3/internal/update"
 )
 
 const usage = `murmur: your team's coding agents, in one console.

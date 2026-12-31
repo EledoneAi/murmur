@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness/claude"
-	"github.com/EledoneAi/murmur/v2/internal/harness/hookish"
-	"github.com/EledoneAi/murmur/v2/internal/ipc"
+	"github.com/EledoneAi/murmur/v3/internal/harness/claude"
+	"github.com/EledoneAi/murmur/v3/internal/harness/hookish"
+	"github.com/EledoneAi/murmur/v3/internal/ipc"
 )
 
 // A hook's input as large as a tool call makes it: a file of a few megabytes written at once, a command's long

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/config"
+	"github.com/EledoneAi/murmur/v3/internal/config"
 )
 
 // TestMain gives the tests a home folder, a murmur folder and coding tools' folders of their own. Some tests set a

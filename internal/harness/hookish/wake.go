@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // Antigravity runs its hooks only while its agent works, so a session that waits for its person hears nothing. It

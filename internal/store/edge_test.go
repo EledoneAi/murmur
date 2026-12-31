@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/store"
+	"github.com/EledoneAi/murmur/v3/internal/store"
 )
 
 // A sqlite path that can't hold the database fails when the hub starts, not at its first write: a folder, a file

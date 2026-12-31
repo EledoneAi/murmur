@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/EledoneAi/murmur/v2/internal/harness"
+	"github.com/EledoneAi/murmur/v3/internal/harness"
 )
 
 // What reading a conversation's transcript costs: the whole of a long one, as when the daemon starts or finds a

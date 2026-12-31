@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EledoneAi/murmur/v2/internal/protocol"
-	"github.com/EledoneAi/murmur/v2/internal/release"
-	"github.com/EledoneAi/murmur/v2/internal/store"
-	"github.com/EledoneAi/murmur/v2/internal/transport"
+	"github.com/EledoneAi/murmur/v3/internal/protocol"
+	"github.com/EledoneAi/murmur/v3/internal/release"
+	"github.com/EledoneAi/murmur/v3/internal/store"
+	"github.com/EledoneAi/murmur/v3/internal/transport"
 	"github.com/coder/websocket"
 )
 
