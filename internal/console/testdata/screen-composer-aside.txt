@@ -26,7 +26,7 @@
                                                                                                               
  ↝ by the way: main-1 won't see this ──────────────────────────────────────────────────────────────────────── 
  ask B main-1  Stuck?                                                                            ⇧⏎ new line  
- A throwaway copy of its conversation answers; bob reads the answer before it reaches you.                    
+ A throwaway copy of its conversation answers, in a few seconds.                                              
                                                                                                               
                                                                                                               
  ⏎ ask  ⇥ recipient  esc stop asking                                                                  ? keys  

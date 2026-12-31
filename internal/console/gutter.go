@@ -8,7 +8,7 @@ import (
 
 // The nerve gutter: seven cells left of a constellation's lamps, where the links between its agents run. Each link
 // takes a lane, a vertical line between its two rows, and turns right at each end into the lamp. Bright lines join
-// different people's agents, dim ones a person's own, and dashed ones carry a question by the way that waits for you.
+// different people's agents, dim ones a person's own.
 
 const (
 	gutterW  = 7
@@ -43,11 +43,7 @@ func (st styles) gutter(g glyphs, links []link, rows int) (out, gaps []string) {
 				gap.WriteByte(' ')
 				continue
 			}
-			v := g.v
-			if placed[i].held {
-				v = g.vDash
-			}
-			gap.WriteString(st.linkStyle(placed[i].link).Render(v))
+			gap.WriteString(st.linkStyle(placed[i].link).Render(g.v))
 		}
 		gaps[r] = gap.String()
 		var b strings.Builder
@@ -72,13 +68,9 @@ func (st styles) gutter(g glyphs, links []link, rows int) (out, gaps []string) {
 			case own != nil:
 				up, down := own.a < r, own.b > r
 				right := own.a == r || own.b == r || left
-				b.WriteString(st.linkStyle(own.link).Render(boxChar(g, up, down, left, right, own.held)))
+				b.WriteString(st.linkStyle(own.link).Render(boxChar(g, up, down, left, right)))
 			case left:
-				h := g.h
-				if from.held {
-					h = g.hDash
-				}
-				b.WriteString(st.linkStyle(from.link).Render(h))
+				b.WriteString(st.linkStyle(from.link).Render(g.h))
 			default:
 				b.WriteByte(' ')
 			}
@@ -89,26 +81,20 @@ func (st styles) gutter(g glyphs, links []link, rows int) (out, gaps []string) {
 }
 
 func (st styles) linkStyle(l link) interface{ Render(...string) string } {
-	switch {
-	case l.held:
-		return st.teal
-	case l.between:
+	if l.between {
 		return st.link
 	}
 	return st.sib
 }
 
 // boxChar is the line drawing for a lane cell that connects up, down, left and right.
-func boxChar(g glyphs, up, down, left, right, dashed bool) string {
+func boxChar(g glyphs, up, down, left, right bool) string {
 	switch {
 	case up && down && left:
 		return g.cross
 	case up && down && right:
 		return g.leftTee
 	case up && down:
-		if dashed {
-			return g.vDash
-		}
 		return g.v
 	case down && left:
 		return g.tee
@@ -118,9 +104,6 @@ func boxChar(g glyphs, up, down, left, right, dashed bool) string {
 		return g.tl
 	case up:
 		return g.bl
-	}
-	if dashed {
-		return g.hDash
 	}
 	return g.h
 }

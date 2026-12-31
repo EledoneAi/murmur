@@ -68,7 +68,6 @@ type model struct {
 	sheet     *sheet          // the open sheet, over everything
 	filter    string          // what the board is filtered by
 	pinned    map[string]bool // constellations pinned to the top
-	read      map[string]bool // held answers by the way, by id, that have been on screen whole: y shares only those
 	compact   bool            // no blank line between constellations
 	lastClick struct {
 		at  time.Time
@@ -106,7 +105,7 @@ type boardFor struct {
 
 func newModel() *model {
 	m := &model{st: newStyles(pickTheme(true)), g: pickGlyphs(), folded: map[string]bool{}, unfolded: map[string]bool{}, pinned: map[string]bool{},
-		resending: map[string]bool{}, read: map[string]bool{}, clock: time.Now, sub: make(chan tea.Msg, 16), themeFixed: os.Getenv("MURMUR_THEME") != "",
+		resending: map[string]bool{}, clock: time.Now, sub: make(chan tea.Msg, 16), themeFixed: os.Getenv("MURMUR_THEME") != "",
 		motion: motionOn()}
 	m.st.ascii = m.g == asciiGlyphs
 	m.exe = config.Exe()
@@ -491,22 +490,11 @@ func (m *model) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if d, ok := m.selectedDissonance(b); ok {
 			return m, m.introduce(d)
 		}
-	case "y":
-		if n, ok := m.selectedNeed(b); ok {
-			switch n.kind {
-			case needAsideHeld:
-				return m, m.share(b, n)
-			case needAsideCold:
-				return m, m.settle(n.btw, true)
-			}
-		}
 	case "x":
 		if n, ok := m.selectedNeed(b); ok {
 			switch n.kind {
 			case needQuestion, needFailed:
 				return m, m.do(ipc.Request{Op: "done", ID: n.msg.ID}, "Marked done")
-			case needAsideHeld, needAsideCold:
-				return m, m.settle(n.btw, false)
 			case needApprove:
 				return m, m.do(ipc.Request{Op: "dismiss", To: n.who}, agentName(n.who)+" shows idle until it works again")
 			}
@@ -916,8 +904,7 @@ func (m *model) threadView(b *board, head []string) (string, []line) {
 }
 
 // threadKeys are the keys that act in the thread, in pairs of a key and a word: the composer's while it has them;
-// else y and x when something in it waits for you, the newest first, and b when one of its agents can be asked by the
-// way.
+// else the thread's, with b when one of its agents can be asked by the way.
 func (m *model) threadKeys(b *board) []string {
 	t := m.thread
 	switch {
@@ -926,15 +913,7 @@ func (m *model) threadKeys(b *board) []string {
 	case t.writing:
 		return []string{"⏎", "send", "⇥", "recipient", "esc", "stop writing"}
 	}
-	var keys []string
-	switch a := m.waiting(m.threadAsides()); { // x settles what waits; its line shows y and x
-	case a != nil && a.State == ipc.AsideHeld:
-		keys = append(keys, "y", m.shareWord(*a), "x", "drop")
-	case a != nil:
-		keys = append(keys, "y", "go", "x", "decline")
-	}
-	waiting := len(keys) > 0
-	keys = append(keys, "w", "write")
+	keys := []string{"w", "write"}
 	if m.canAskHere(b) {
 		keys = append(keys, "b", "by the way")
 	}
@@ -942,10 +921,7 @@ func (m *model) threadKeys(b *board) []string {
 	if len(b.groups) > 0 {
 		keys = append(keys, "[ ]", "constellation")
 	}
-	if !waiting { // x marks the conversation done
-		keys = append(keys, "x", "done")
-	}
-	return append(keys, "esc", "back")
+	return append(keys, "x", "done", "esc", "back")
 }
 
 // withInspector lays the inspector beside a narrowed board, or over the whole body on a narrow terminal.
@@ -987,7 +963,7 @@ func (m *model) withInspector(b *board, pinned, body []line, room int) []line {
 
 // footerKeys are the keys that act where the focus is, in pairs of a key and a word: what only this selection does
 // first, then what any agent's row does. The footer leaves out those the screen shows already: the scope tabs, n
-// beside Needs you, i on a dissonance, the inspector's actions, an aside's y and x.
+// beside Needs you, i on a dissonance, the inspector's actions.
 func (m *model) footerKeys(b *board) []string {
 	if m.typing {
 		return []string{"/", m.filter + "▏", "⏎", "keep", "esc", "clear"}
@@ -1030,10 +1006,6 @@ func (m *model) footerKeys(b *board) []string {
 		return append(keys, "⏎", "send again", "x", "done", "c", "copy")
 	case isNeed && n.kind == needQuestion:
 		keys = append(keys, "r", "reply", "x", "done")
-	case isNeed && n.kind == needAsideHeld:
-		keys = append(keys, "y", m.shareWord(n.btw), "x", "drop")
-	case isNeed && n.kind == needAsideCold:
-		keys = append(keys, "y", "go", "x", "decline")
 	case r != nil && r.mine && r.st == needsYou:
 		keys = append(keys, "g", "terminal")
 		if isNeed {

@@ -138,12 +138,6 @@ func (d *Daemon) serve(c net.Conn) {
 			close(gone)
 		}()
 		_ = enc.Encode(d.waitFor(req, gone))
-	case "btw-approve", "btw-decline":
-		if err := d.btwVerdict(req.Op, req.ID); err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true})
-		}
 	case "btw-answers":
 		if err := d.setBtwAnswers(req.Text); err != nil {
 			_ = enc.Encode(ipc.Reply{Err: err.Error()})

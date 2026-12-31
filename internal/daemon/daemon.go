@@ -87,17 +87,17 @@ type Daemon struct {
 	reportAt   time.Time     // when it last sent the hub its self-check
 
 	// questions by the way (btw.go)
-	asides     map[string]*aside   // by aside.key
-	forks      map[string]bool     // the session ids of the copies running, which are no sessions of this laptop's
-	lines      map[string]*line    // session key -> the questions at its copy
-	slots      chan struct{}       // each copy running on this laptop holds one
-	asideCh    chan struct{}       // closed when an aside changes, for whoever waits on one
-	waiters    map[string]int      // aside id -> the btw-waits showing its answer, which then needs no notification
-	btwAnswers string              // config.BtwAnswers: "" (approve), auto or off
-	hubBtw     bool                // the hub's last welcome said it carries questions by the way
-	solo       bool                // murmur solo: the hub is this daemon's own, with no teammates and no other laptop on it
-	welcomed   bool                // a hub welcomed this daemon
-	btwOut     chan protocol.Frame // the connection this person's open questions last went out on
+	asides   map[string]*aside   // by aside.key
+	forks    map[string]bool     // the session ids of the copies running, which are no sessions of this laptop's
+	lines    map[string]*line    // session key -> the questions at its copy
+	slots    chan struct{}       // each copy running on this laptop holds one
+	asideCh  chan struct{}       // closed when an aside changes, for whoever waits on one
+	waiters  map[string]int      // aside id -> the btw-waits showing its answer, which then needs no notification
+	btwOff   bool                // teammates can't ask this laptop's agents by the way: config.BtwAnswers
+	hubBtw   bool                // the hub's last welcome said it carries questions by the way
+	solo     bool                // murmur solo: the hub is this daemon's own, with no teammates and no other laptop on it
+	welcomed bool                // a hub welcomed this daemon
+	btwOut   chan protocol.Frame // the connection this person's open questions last went out on
 	// askers finds the harnesses that answer questions by the way. Tests replace setup's; nil uses them.
 	askers func(harness string) harness.Asker
 	// stopping is done once the daemon stops (stopCopies): the copies running stop with it, and no other starts
@@ -162,9 +162,7 @@ func Run() error {
 	sweepCopies()
 	d := newDaemon(cfg.Handle)
 	d.me.Name, d.ln, d.team.Agreements, d.notify, d.reapply, d.lock = cfg.Name, ln, cfg.Agreements, desktop, setup.Reapply, lock
-	if cfg.BtwAnswers != ipc.BtwApprove {
-		d.btwAnswers = cfg.BtwAnswers
-	}
+	d.btwOff = cfg.BtwAnswers == "off"
 	d.solo = cfg.Solo
 	d.loadHistory()
 	d.mu.Lock()
@@ -907,7 +905,7 @@ func (d *Daemon) snapshotLocked() ipc.Snapshot {
 		}
 	}
 	snap.Failed = failed
-	snap.Asides, snap.BtwAnswers = d.asidesLocked(), cmp.Or(d.btwAnswers, ipc.BtwApprove)
+	snap.Asides, snap.BtwOff = d.asidesLocked(), d.btwOff
 	for _, s := range d.sessions { // the console takes an agent here for one on this laptop, which it can ask
 		switch why := d.unaskable(s); {
 		case s.name == "":

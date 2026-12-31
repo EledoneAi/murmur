@@ -36,10 +36,8 @@ const usage = `murmur: your team's coding agents, in one console.
   murmur btw AGENT QUESTION
                         ask an agent (bob/main-1, or your own main-1) something by the way: a copy of its
                         conversation answers, and the agent never sees the question
-  murmur btw-answers [approve|auto|all|off]
-                        how teammates' questions to your agents are answered: each answer waits for you to share
-                        it, answers go on their own (but for an agent idle over an hour), every answer goes on
-                        its own, or teammates can't ask
+  murmur btw-answers [on|off]
+                        whether teammates and their agents can ask your agents by the way
   murmur status         show whether the daemon is connected (--json: everything the console knows)
   murmur doctor         check the setup and say what to fix
   murmur update         update to your team's version now (--check only says whether there is one)
@@ -58,7 +56,7 @@ const usage = `murmur: your team's coding agents, in one console.
 var options = map[string][]string{
 	"": nil, "--plain": nil, "demo": nil, "watch": nil, "join": {"--relogin", "--no-browser"}, "solo": nil, "uninstall": {"--yes", "-y"}, "daemon": nil, "mcp": harnesses(),
 	"who": nil, "status": {"--json"}, "doctor": nil, "version": nil, "--version": nil, "update": {"--check", "--auto"},
-	"updates": {"team", "ask", "off"}, "notifications": {"on", "off"}, "retitles": {"on", "off"}, "btw-answers": {"approve", "auto", "all", "off"},
+	"updates": {"team", "ask", "off"}, "notifications": {"on", "off"}, "retitles": {"on", "off"}, "btw-answers": {"on", "off"},
 }
 
 // harnesses are the names of the coding tools murmur connects: the MCP server is started for one of them.
@@ -334,29 +332,20 @@ func btwSays(to, answer, note string) string {
 	return fmt.Sprintf("No answer from %s yet (%s). The console (murmur) shows it when it comes.", to, note)
 }
 
-// btwAnswersSaid says what each setting for teammates' questions by the way means.
-var btwAnswersSaid = map[string]string{
-	"approve": "Teammates can ask your agents by the way. Each answer waits for you to share it, in the console.",
-	"auto": "Teammates can ask your agents by the way, and the answers go to them on their own. A question to an agent " +
-		"idle for over an hour still waits for you.",
-	"all": "Teammates can ask your agents by the way, and every answer goes to them on its own, from agents idle for " +
-		"hours too: their copies read the whole conversation again, at your cost.",
-	"off": "Teammates can't ask your agents by the way. You still can.",
-}
-
-// setBtwAnswers shows or changes how this laptop answers teammates' questions by the way.
+// setBtwAnswers shows or changes whether this laptop answers teammates' questions by the way.
 func setBtwAnswers(args []string) error {
-	setting := config.Load().BtwAnswers
+	off := config.Load().BtwAnswers == "off"
 	if len(args) == 1 {
 		if err := ipc.SetBtwAnswers(args[0]); err != nil {
 			return err
 		}
-		setting = args[0]
+		off = args[0] == "off"
 	}
-	if setting == "" {
-		setting = "approve"
+	if off {
+		fmt.Println("Teammates can't ask your agents by the way. You still can.")
+	} else {
+		fmt.Println("Teammates and their agents can ask your agents by the way. A copy of the agent answers them, at your cost.")
 	}
-	fmt.Println(btwAnswersSaid[setting])
 	return nil
 }
 

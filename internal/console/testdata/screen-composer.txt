@@ -1,5 +1,5 @@
  ╭─┬─╮                                                                                                        
- ● ● ●  murmur   Team › bob/main-1                                       seen only by the people on each end  
+ ● ● ●  murmur   Team › carol/billing-2                                  seen only by the people on each end  
                                                                                                               
                                                                                                               
                                                                                                               
@@ -16,17 +16,17 @@
                                                                                                               
                                                                                                               
                                                                                                               
- 14:26  A alice ↝ B main-1  by the way                                                    41k tokens read  ✓  
-          What's left in the billing config review?                                                           
-        ↳ Two things: the shadow flag still defaults to on, and nothing reads the retry limit. I'm            
-          checking certifier.go next.                                                                         
                                                                                                               
- 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
-          Staging uses the shadow certifier too; keep the alias until Friday.                                 
+                                                                                                              
+ 14:29  C billing-2 ─▸ A api-9b                                                                            ✓  
+          I split shadow and live in certifier.go. Who calls Rerun()?                                         
+                                                                                                              
+ 14:30  A api-9b ─▸ C billing-2                                                                            ✓  
+          billing/rerun.go:88. Keep an alias until #1831 merges?                                              
                                                                                                               
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 
- to B main-1  Ok                                                                                 ⇧⏎ new line  
- main-1 is working; it reads this between two tool calls.                                                     
+ to C billing-2  Ok                                                                              ⇧⏎ new line  
+ billing-2 waits on carol; it reads this when its turn ends.                                                  
                                                                                                               
                                                                                                               
  ⏎ send  ⇥ recipient  esc stop writing                                                                ? keys  

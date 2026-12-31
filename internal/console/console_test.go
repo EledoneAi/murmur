@@ -122,7 +122,7 @@ func TestNeeds(t *testing.T) {
 	for _, n := range b.needs {
 		got = append(got, n.key)
 	}
-	want := []string{"need:agent:alice/api-1a", "need:btw:w2", "need:msg:m6"}
+	want := []string{"need:agent:alice/api-1a", "need:msg:m6"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("needs %v, want %v", got, want)
 	}
@@ -132,7 +132,7 @@ func TestNeeds(t *testing.T) {
 	if m.selected != want[0] {
 		t.Fatalf("n went to %q", m.selected)
 	}
-	press(m, "n", "n", "n")
+	press(m, "n", "n")
 	if m.selected != want[0] {
 		t.Fatalf("n doesn't go round: %q", m.selected)
 	}
@@ -255,15 +255,9 @@ func TestGoldenScreens(t *testing.T) {
 		{"filter", 110, 0, nil, "", []string{"/", "w", "e", "b"}},
 		{"composer-aside", 110, 0, nil, "agent:bob/main-1", []string{"b", "S", "t", "u", "c", "k", "?"}},
 		{"thread-asides", 110, 48, asideTeam, "agent:alice/api-9b", []string{"enter"}},
-		{"needs-asides", 110, 0, asideTeam, "need:btw:w2", nil},
-		{"needs-asides-cold", 84, 0, asideTeam, "need:btw:w6", nil},
 		{"inspector-teammate", 84, 40, nil, "agent:bob/main-1", []string{"space"}},
 		{"palette-btw", 110, 0, nil, "agent:bob/main-1", []string{":", "b", "t", "w"}},
-		{"needs-agent-aside", 110, 0, agentAsideTeam, "need:btw:a2", nil},
 		{"thread-agent-aside", 110, 48, agentAsideTeam, "agent:alice/api-9b", []string{"enter"}},
-		{"review-aside", 110, 0, asideTeam, "need:btw:w2", []string{"y"}},
-		{"review-long", 84, 24, longAnswerTeam, "need:btw:w2", []string{"y"}},
-		{"review-long-rest", 84, 24, longAnswerTeam, "need:btw:w2", []string{"y", "y"}},
 	} {
 		m := demo(c.w, cmp.Or(c.h, 32), dark)
 		if c.snap != nil {
@@ -368,7 +362,7 @@ func TestLargeTeam(t *testing.T) {
 func TestPlain(t *testing.T) {
 	s := demoSnapshot(demoNow)
 	text := strings.Join(summary(s, demoNow), "\n")
-	for _, want := range []string{"murmur, as alice. Connected. 4 people online, 12 agents.", "3 things need you:",
+	for _, want := range []string{"murmur, as alice. Connected. 4 people online, 12 agents.", "2 things need you:",
 		"1. alice/api-1a needs you: approve running go test ./ocr/..., waiting 3 minutes.",
 		"alice/api-9b is working, in acme/api on feat/billing-v2: Rerun billing on staging.",
 		"Out of tune: alice/infra-3 and dave/infra-1 both change main.tf and never talked."} {
@@ -387,11 +381,8 @@ func TestPlain(t *testing.T) {
 	}
 	var asked ipc.Request
 	fake := func(r ipc.Request) (ipc.Reply, error) { asked = r; return ipc.Reply{OK: true}, nil }
-	if reply, _ := command(s, "done 3", demoNow, fake); reply != "Marked done." || asked.Op != "done" || asked.ID != "m6" {
-		t.Fatalf("done 3: %q, asked %+v", reply, asked)
-	}
-	if reply, _ := command(s, "y 1", demoNow, fake); !strings.Contains(reply, "question by the way") {
-		t.Fatalf("y on an approval: %q", reply)
+	if reply, _ := command(s, "done 2", demoNow, fake); reply != "Marked done." || asked.Op != "done" || asked.ID != "m6" {
+		t.Fatalf("done 2: %q, asked %+v", reply, asked)
 	}
 	if _, quit := command(s, "quit", demoNow, fake); !quit {
 		t.Fatal("quit doesn't quit")
@@ -574,7 +565,7 @@ func TestHeaderShowsYou(t *testing.T) {
 	}
 	m.w = 60 // one row: your initial before the lamp
 	head = m.header(m.board())
-	if got := ansi.Strip(head[0]); len(head) != 1 || !strings.HasSuffix(got, "◆ 3   A ● live ") || !strings.Contains(head[0], m.st.person(6).Render("A")) {
+	if got := ansi.Strip(head[0]); len(head) != 1 || !strings.HasSuffix(got, "◆ 2   A ● live ") || !strings.Contains(head[0], m.st.person(6).Render("A")) {
 		t.Fatalf("the narrow header says %q", got)
 	}
 	m = demo(110, 30, dark) // alone on the hub

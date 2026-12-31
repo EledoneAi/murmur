@@ -1,9 +1,8 @@
  ╭─┬─╮                                                                                                        
  ● ● ●  murmur    Near me    Team    All                            A alice · 23 online · 69 agents   ● live  
                                                                                                               
- ◆ Needs you  3                                                                                               
+ ◆ Needs you  2                                                                                               
 ▌  A  api-1a             approve running go test ./ocr/...                                    ━━╸───── 3:12   
-   C  carol ↝ 9b         by the way “Does rerun.go still call the old certifier?”             ━─────── 1:30   
    D  dave               asks you “ok to merge #1827 before v2?”                              ━─────── 1:05   
                                                                                                               
  Billing   api · 3 people                                                          ≈ in tune on certifier.go  
@@ -33,6 +32,7 @@
    + 13 more · 1 lone agent · All unfolds them                                                                
                                                                                                               
  · 1 quiet agent, folded                                                                                      
+                                                                                                              
                                                                                                               
                                                                                                               
                                                                                                               

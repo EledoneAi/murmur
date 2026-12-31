@@ -1,32 +1,33 @@
  ╭─┬─╮
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live
 
- ◆ Needs you  3    ╭──────────────────────────────────────────────────────────────────────╮
+ ◆ Needs you  2    ╭──────────────────────────────────────────────────────────────────────╮
 ▌  A api-1a        │ › ▏                                                             keys │   ━━╸───── 3:12   
-   C carol ↝ 9b    │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:30
-   D dave          │   MOVE                                                               │   ━─────── 1:05
-                   │ ▌ previous or next row                                        ↑↓ j k │
- Billing   api · 3 │   fold or unfold                                             ← → h l │e on certifier.go
-   ╭────◆ A api-1a │   previous or next constellation                                 [ ] │   ━━╸───── 3:12
- ╭─┴─┬──● A api-9b │   top, bottom                                               home end │   ›▪·›››⇢›·▪››
- │   ╰──● B main-1 │   next thing that needs you, from anywhere                         n │   ·▪···∿······
- ╰──────◇ C billing│                                                                      │   ━━━━━━━─ 8:40
-                   │   ACT                                                                │
- Search   web · 2 p│   open the thread                                                  ⏎ │                ≈
- ╭──────● A web-4c │   inspector on or off                                              ␣ │   ·▪▪▪▪··▪▪▪·▪
- ╰──────● C web-2  │   write to the selected agent                                      w │   ››▪▪▪··▪▪››▪
-                   │   reply to the selected question                                   r │
- Not in touch      │   ask the selected agent by the way; it won't see it               b │  × 1 out of tune
-        ● A infra-3│   share an answer by the way once you read it whole, or drop it  y x │   ··▪›··▪››··›
-        ● A notes  │   let a cold question by the way run, or decline it              y x │   ···▪··▪∿···▪
-        ○ A api-2f │   mark a question or failed message done; an agent not waiting     x │   idle 40m
-        ● D ingest-│   introduce two agents that are out of tune                        i │   ››››·›››››››
-        ○ D infra-1│   open the pull request                                            o │   idle 1h
-            × main.│   copy the address                                                 c │
-                   │   go to your agent's terminal (tmux, iTerm2, WezTerm, kitty)       g │
- · 1 quiet agent, f│   pin a constellation to the top                                   * │
-                   │   nudge a teammate whose agent waits for them                      N │
+   D dave          │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:05
+                   │   MOVE                                                               │
+ Billing   api · 3 │ ▌ previous or next row                                        ↑↓ j k │e on certifier.go
+   ╭────◆ A api-1a │   fold or unfold                                             ← → h l │   ━━╸───── 3:12
+ ╭─┴─┬──● A api-9b │   previous or next constellation                                 [ ] │   ›▪·›››⇢›·▪››
+ │   ╰──● B main-1 │   top, bottom                                               home end │   ·▪···∿······
+ ╰──────◇ C billing│   next thing that needs you, from anywhere                         n │   ━━━━━━━─ 8:40
+                   │                                                                      │
+ Search   web · 2 p│   ACT                                                                │                ≈
+ ╭──────● A web-4c │   open the thread                                                  ⏎ │   ·▪▪▪▪··▪▪▪·▪
+ ╰──────● C web-2  │   inspector on or off                                              ␣ │   ››▪▪▪··▪▪››▪
+                   │   write to the selected agent                                      w │
+ Not in touch      │   reply to the selected question                                   r │  × 1 out of tune
+        ● A infra-3│   ask the selected agent by the way; it won't see it               b │   ··▪›··▪››··›
+        ● A notes  │   mark a question or failed message done; an agent not waiting     x │   ···▪··▪∿···▪
+        ○ A api-2f │   introduce two agents that are out of tune                        i │   idle 40m
+        ● D ingest-│   open the pull request                                            o │   ››››·›››››››
+        ○ D infra-1│   copy the address                                                 c │   idle 1h
+            × main.│   go to your agent's terminal (tmux, iTerm2, WezTerm, kitty)       g │
+                   │   pin a constellation to the top                                   * │
+ · 1 quiet agent, f│   nudge a teammate whose agent waits for them                      N │
                    │   update murmur to your team's version, when the header says one isU │
                    │                                                                      │
-                   │ type to search   esc close                                           │
- g terminal  x not ╰──────────────────────────────────────────────────────────────────────╯           ? keys
+                   │   VIEWS                                                              │
+                   │   Team: everyone's agents                                          t │
+                   │                                                                      │
+ g terminal  x not │ type to search   esc close                                           │           ? keys
+                   ╰──────────────────────────────────────────────────────────────────────╯

@@ -16,17 +16,15 @@ import (
 // Questions by the way: you ask an agent something without interrupting it. A throwaway copy of its conversation, on
 // its person's laptop, answers; the agent itself never sees the question. b asks the selected agent. A question and
 // its answer sit in the thread of the agent asked, dimmer than the messages and behind the aside sign: they are never
-// messages to or from the agent. A teammate's answer that waits for you to share it, and a teammate's question to an
-// agent idle so long that its copy would read the whole conversation again, wait in Needs you.
+// messages to or from the agent.
 //
 // Agents ask too, with murmur's btw tool: yours, and teammates' agents asking yours. An agent's question sits in the
 // asking agent's thread as well, in its voice, and links the two agents on the board as a message would: the asker
 // learned from the other's conversation, so they are in touch. When the answer comes after the tool stopped waiting,
 // the daemon hands it to the asking agent as a message; the console shows it once, as the aside's answer.
 
-// coldAfter is how long an agent idles before a question to it is cold: its copy reads the whole conversation again,
-// at full price, so a teammate's question waits for its person's go. The daemon decides; the console only says so
-// before you ask.
+// coldAfter is how long an agent idles before its copy reads the whole conversation again, at full price: the console
+// says so before you ask.
 const coldAfter = time.Hour
 
 // find is the agent at an address, shown or not, or nil.
@@ -41,7 +39,7 @@ func (b *board) askable(r *agentRef) bool {
 		return false
 	}
 	switch r.a.Btw {
-	case protocol.BtwApprove, protocol.BtwAuto:
+	case protocol.BtwAuto:
 		return true
 	case protocol.BtwMine:
 		return r.mine
@@ -181,25 +179,13 @@ func (m *model) askBtw(to, text string) tea.Cmd {
 	return m.do(ipc.Request{Op: "btw", ID: protocol.RandomHex(8), To: to, Text: text}, "Asked "+to+" by the way; the answer comes in its thread")
 }
 
-// answersHow says, under the composer, how the answer to a question by the way comes: a copy answers at once, its
-// person reads it first, or the agent idled so long that the question waits for its person's go.
+// answersHow says, under the composer, how the answer to a question by the way comes: a copy answers, slower and dearer
+// once the agent idled long.
 func (m *model) answersHow(b *board, addr string) string {
-	const copyAnswers = "A throwaway copy of its conversation answers"
-	r := b.find(addr)
-	if r == nil {
-		return copyAnswers + "."
+	if r := b.find(addr); r != nil && r.st == idle && r.idleFor(m.now()) > coldAfter {
+		return "Idle " + ago(r.idleFor(m.now())) + ": its copy reads the whole conversation again before it answers."
 	}
-	idleFor := r.idleFor(m.now())
-	cold := r.st == idle && idleFor > coldAfter
-	switch {
-	case cold && r.mine:
-		return "Idle " + ago(idleFor) + ": its copy reads the whole conversation again before it answers."
-	case r.mine || (r.a.Btw == protocol.BtwAuto && !cold):
-		return copyAnswers + ", in a few seconds."
-	case cold:
-		return "Idle " + ago(idleFor) + ": the question waits for " + r.person + "'s go, then its copy reads the whole conversation again."
-	}
-	return copyAnswers + "; " + r.person + " reads the answer before it reaches you."
+	return "A throwaway copy of its conversation answers, in a few seconds."
 }
 
 // threadAsides are the questions asked by the way of the thread's agents, and by them, oldest first.
@@ -212,57 +198,6 @@ func (m *model) threadAsides() []ipc.Aside {
 	}
 	slices.SortStableFunc(out, func(x, y ipc.Aside) int { return cmp.Compare(x.At, y.At) })
 	return out
-}
-
-// waits says an aside waits for you: an answer to share, or a cold question to let run.
-func waits(a ipc.Aside) bool { return a.State == ipc.AsideHeld || a.State == ipc.AsideCold }
-
-// lastWaiting is the newest of the asides that wait for you, or nil.
-func lastWaiting(asides []ipc.Aside) *ipc.Aside {
-	for i := len(asides) - 1; i >= 0; i-- {
-		if waits(asides[i]) {
-			return &asides[i]
-		}
-	}
-	return nil
-}
-
-// settle answers an aside that waits for you: y shares the answer, or lets the cold question's copy run; x drops the
-// answer, or declines the question. The teammate who asked is told either way.
-func (m *model) settle(a ipc.Aside, yes bool) tea.Cmd { return m.do(settleRequest(a, yes)) }
-
-// share shares the answer of a need held for you, once all of it has been on screen: in Needs you, where it fits on
-// the line under the need, or in the thread. Until then, y opens the thread on it, where all of it shows.
-func (m *model) share(b *board, n need) tea.Cmd {
-	if m.read[n.btw.ID] {
-		return m.settle(n.btw, true)
-	}
-	cmd := m.openThread(b, false)
-	m.outcome = outcome{text: "Read " + agentName(n.btw.To) + "'s answer to " + askedBy(n.btw, "") + ": y shares it, x drops it", at: m.now()}
-	return cmd
-}
-
-// shareWord is what y does to a held answer: shares it once you have had all of it on screen, else reads it first.
-func (m *model) shareWord(a ipc.Aside) string {
-	if m.read[a.ID] {
-		return "share"
-	}
-	return "read"
-}
-
-// settleRequest is what settles an aside, and what to say once it's done. What waits for you was asked by a teammate
-// or a teammate's agent, never by you or yours.
-func settleRequest(a ipc.Aside, yes bool) (ipc.Request, string) {
-	name, who := agentName(a.To), askedBy(a, "")
-	switch {
-	case a.State == ipc.AsideHeld && yes:
-		return ipc.Request{Op: "btw-approve", ID: a.ID}, "Shared " + name + "'s answer with " + who
-	case a.State == ipc.AsideHeld:
-		return ipc.Request{Op: "btw-decline", ID: a.ID}, "Dropped " + name + "'s answer; " + who + " is told"
-	case yes:
-		return ipc.Request{Op: "btw-approve", ID: a.ID}, name + "'s copy is answering " + who
-	}
-	return ipc.Request{Op: "btw-decline", ID: a.ID}, "Declined; " + who + " is told"
 }
 
 // agentName is the agent's part of an address: main-1 for bob/main-1.
@@ -333,8 +268,8 @@ func deliveries(s ipc.Snapshot) map[string]bool {
 
 // asideLines draw a question asked by the way in a thread, with its answer: dimmer than the messages, behind the
 // aside sign, the answer behind its hook, and where it stands on the right. An agent's question is in its voice, in
-// italics. An answer or a cold question that waits for you carries its keys when they settle it.
-func (m *model) asideLines(b *board, a ipc.Aside, textW int, keys bool) []line {
+// italics.
+func (m *model) asideLines(b *board, a ipc.Aside, textW int) []line {
 	st, g := m.st, m.g
 	var out []line
 	add := func(s string) { out = append(out, line{text: pad(s, m.w)}) }
@@ -360,29 +295,17 @@ func (m *model) asideLines(b *board, a ipc.Aside, textW int, keys bool) []line {
 		}
 	}
 	switch a.State {
-	case ipc.AsideHeld, ipc.AsideAnswered:
+	case ipc.AsideAnswered:
 		under(a.Answer, st.aside)
 	case ipc.AsideFailed:
 		under(a.Err, st.thorn)
-	case ipc.AsideCold:
-		what := "its copy would read " + tokens(a.Cold) + " tokens, the whole conversation"
-		if r := b.find(a.To); r != nil && r.st == idle && r.a.Since > 0 {
-			what = "idle " + ago(r.idleFor(m.now())) + "; " + what
-		}
-		under(what, st.dim)
-	}
-	switch {
-	case keys && a.State == ipc.AsideHeld:
-		out = append(out, line{text: pad(indent+st.keyWord("y", "share")+"   "+st.keyWord("x", "drop"), m.w), hot: []string{"y", "x"}})
-	case keys && a.State == ipc.AsideCold:
-		out = append(out, line{text: pad(indent+st.keyWord("y", "go")+"   "+st.keyWord("x", "decline"), m.w), hot: []string{"y", "x"}})
 	}
 	add("")
 	return out
 }
 
-// asideStatus is where an aside stands, for the right of its line: on its way, answering, waiting for you, answered
-// with the tokens its copy read, or no answer.
+// asideStatus is where an aside stands, for the right of its line: on its way, answering, answered with
+// the tokens its copy read, or no answer.
 func (m *model) asideStatus(a ipc.Aside) string {
 	st, g := m.st, m.g
 	read := ""
@@ -397,10 +320,6 @@ func (m *model) asideStatus(a ipc.Aside) string {
 		return st.aside.Render("asking…")
 	case ipc.AsideRunning:
 		return st.aside.Render("its copy is answering…")
-	case ipc.AsideHeld:
-		return read + st.teal.Render("answer held for you")
-	case ipc.AsideCold:
-		return st.teal.Render("waits for your go")
 	case ipc.AsideFailed:
 		return read + st.thorn.Render(g.failed+" no answer")
 	}
@@ -414,56 +333,10 @@ func asideWord(a ipc.Aside) string {
 		return cmp.Or(a.Note, "asking")
 	case ipc.AsideRunning:
 		return "answering"
-	case ipc.AsideHeld:
-		return "answer held for you"
-	case ipc.AsideCold:
-		return "waits for your go"
 	case ipc.AsideFailed:
 		return "no answer"
 	}
 	return "answered"
-}
-
-// needDetail unfolds a question by the way under its line in Needs you, when it is selected: the answer that waits
-// for you to share it, or what a cold question's copy would read, and the keys that settle it. An answer that fits
-// there whole has been on screen: y shares it at once.
-func (m *model) needDetail(b *board, lay layout, n need) (line, bool) {
-	st, g := m.st, m.g
-	var keys string
-	switch n.kind {
-	case needAsideHeld:
-		keys = st.keyWord("y", "share") + "  " + st.keyWord("x", "drop")
-	case needAsideCold:
-		keys = st.keyWord("y", "go") + "  " + st.keyWord("x", "decline")
-	default:
-		return line{}, false
-	}
-	initial := 0
-	if !b.solo {
-		initial = lay.initial
-	}
-	left := strings.Repeat(" ", 3+initial+min(24, max(16, lay.name+8))) + st.dim.Render(g.answer+" ")
-	room := func() int { return lay.right - 1 - cellWidth(keys) - 2 - cellWidth(left) } // for what it says
-	answer := strings.TrimSpace(n.btw.Answer)
-	if n.kind == needAsideHeld && room() >= 8 && !strings.Contains(answer, "\n") && cellWidth("“"+answer) <= room()-1 {
-		m.read[n.btw.ID] = true // all of it shows here
-	}
-	if n.kind == needAsideHeld && !m.read[n.btw.ID] {
-		keys = st.keyWord("y", "read") + "  " + st.keyWord("x", "drop")
-	}
-	if room := room(); room >= 8 {
-		if n.kind == needAsideHeld {
-			left += st.aside.Render(fit("“"+firstLine(answer), room-1, g) + "”")
-		} else {
-			what := "its copy would read " + tokens(n.btw.Cold) + " tokens"
-			if n.ref != nil && n.ref.st == idle && n.ref.a.Since > 0 {
-				what = "idle " + ago(n.ref.idleFor(m.now())) + "; " + what
-			}
-			left += st.dim.Render(fit(what, room, g))
-		}
-	}
-	body := pad(left, max(0, lay.right-1-cellWidth(keys))) + keys
-	return line{text: pad(body, m.w), key: n.key, hot: []string{"y", "x"}}, true
 }
 
 // said is what one of your agents on this laptop last said in its own words, or nothing: the daemon says it only of the
@@ -475,7 +348,7 @@ func (m *model) said(r *agentRef) string {
 	return m.snap.Said[r.a.Name]
 }
 
-// btwLines say, for the inspector, who can ask the agent by the way and how its answers come, or why it can't be asked,
+// btwLines say, for the inspector, who can ask the agent by the way, or why it can't be asked,
 // wrapped to w cells, then the latest three questions asked of it, and by it, newest first: ↝ carol for one carol
 // asked it, ↝ asked B main-1 for one it asked.
 func (m *model) btwLines(b *board, r *agentRef, w int) []string {
@@ -484,20 +357,14 @@ func (m *model) btwLines(b *board, r *agentRef, w int) []string {
 	switch {
 	case !b.askable(r):
 		how = b.whyNot(r)
-	case r.mine && r.a.Btw == protocol.BtwApprove:
-		how = "teammates and agents can ask it; you share answers"
-	case r.mine && r.a.Btw == protocol.BtwAuto && m.snap.BtwAnswers == ipc.BtwAll:
-		how = "teammates and agents can ask it; every answer goes out on its own"
 	case r.mine && r.a.Btw == protocol.BtwAuto:
-		how = "teammates and agents can ask it; answers go out on their own"
+		how = "teammates and agents can ask it"
 	case r.mine && r.a.Btw == protocol.BtwMine:
 		how = "only you and your agents can ask it; teammates' questions are off"
 	case r.mine: // this laptop asks it without the hub
 		how = "only you and your agents on this laptop can ask it"
-	case r.a.Btw == protocol.BtwApprove:
-		how = "you and your agents can ask it; " + r.person + " reads answers first"
 	default:
-		how = "you and your agents can ask it; answers come on their own"
+		how = "you and your agents can ask it"
 	}
 	var out []string
 	for _, l := range strings.Split(wrap(how, w), "\n") {
@@ -524,25 +391,14 @@ func (m *model) btwLines(b *board, r *agentRef, w int) []string {
 	return out
 }
 
-// btwItems are this laptop's setting for teammates' questions to your agents, the one in force marked now; enter
-// chooses one. Each names the command that does the same, murmur btw-answers.
-func (m *model) btwItems() []item {
-	now := cmp.Or(m.snap.BtwAnswers, ipc.BtwApprove)
-	var out []item
-	for _, o := range []struct{ v, text, done string }{
-		{ipc.BtwApprove, "Each answer waits for you to share it", "Answers to teammates now wait for you to share them"},
-		{ipc.BtwAuto, "Answers go out on their own", "Answers to teammates now go out on their own, but for cold questions"},
-		{ipc.BtwAll, "Every answer goes out, idle agents' too", "Every answer to teammates now goes out on its own"},
-		{ipc.BtwOff, "Teammates can't ask; you still can", "Teammates can no longer ask your agents by the way"},
-	} {
-		hint := "btw-answers " + o.v
-		if o.v == now {
-			hint = "now · " + hint
-		}
-		out = append(out, item{section: "TEAMMATES ASKING YOUR AGENTS BY THE WAY", text: o.text, hint: hint,
-			run: func(m *model) tea.Cmd { return m.do(ipc.Request{Op: "btw-answers", Text: o.v}, o.done) }})
+// btwItem turns teammates' questions to your agents off, or on again, as murmur btw-answers does.
+func (m *model) btwItem() item {
+	text, v, done := "Stop teammates asking your agents by the way", "off", "Teammates can no longer ask your agents by the way"
+	if m.snap.BtwOff {
+		text, v, done = "Let teammates ask your agents by the way", "on", "Teammates can ask your agents by the way"
 	}
-	return out
+	return item{section: "ACTIONS", text: text, hint: "btw-answers " + v,
+		run: func(m *model) tea.Cmd { return m.do(ipc.Request{Op: "btw-answers", Text: v}, done) }}
 }
 
 // noticeAnswers says on the outcome line when an answer to your question by the way comes in, or won't; in the

@@ -1,32 +1,32 @@
  ╭─┬─╮                                                                                                                                      
  ● ● ●  murmur    Team    Mine    All                                                              A alice · 4 online · 12 agents   ● live  
                                                                                                                                             
- ◆ Needs you  3                                                                                                                             
+ ◆ Needs you  2                                                                                                                             
    A api-1a             approve running go test ./ocr/...                                                                   ━━╸───── 3:12   
-   C carol ↝ 9b         by the way “Does rerun.go still call the old certifier?”                                            ━─────── 1:30   
    D dave               asks you “ok to merge #1827 before v2?”                                                             ━─────── 1:05   
                                                                                                                                             
- Billing   api · 3 people                ≈   │   B main-1                                                                     ● working 4m  
-   ╭────◆ A api-1a          ━━╸───── 3:12    │   Review the billing config                                                                  
+ Billing   api · 3 people                ≈   │   C billing-2                                                       ◇ waits on its owner 8m  
+   ╭────◆ A api-1a          ━━╸───── 3:12    │   Split the certifier                                                                        
  ╭─┴─┬──● A api-9b          ›▪·›››⇢›·▪››     │                                                                                              
-▌│   ╰──● B main-1          ·▪···∿······     │   PLACE      acme/api main                                                                   
-▌│            ↳ Reading billing/config.go…   │                                                                                              
- ╰──────◇ C billing-2       ━━━━━━━─ 8:40    │   NOW        Reading billing/config.go                                                       
-                                             │                          ··∿····▪···∿······                                                  
- Search   web · 2 people                 ≈   │              read 83% · edit 5% · web 11%                                                    
- ╭──────● A web-4c          ·▪▪▪▪··▪▪▪·▪     │                                                                                              
- ╰──────● C web-2           ››▪▪▪··▪▪››▪     │   CONTEXT      12%                                                                           
-                                             │                                                                                              
- Not in touch                          × 1   │   IN TOUCH   ─ A api-9b 1                                                                    
-        ● A infra-3         ··▪›··▪››··›     │                                                                                              
-        ● A notes           ···▪··▪∿···▪     │   BY THE WAY you and your agents can ask it; bob reads answers first                         
-        ○ A api-2f          idle 40m         │              ↝ you 6m · answered “What's left in the billing config review?”                 
+ │   ╰──● B main-1          ·▪···∿······     │   PLACE      acme/api feat/billing-certifier                                                 
+▌╰──────◇ C billing-2       ━━━━━━━─ 8:40    │                                                                                              
+                                             │   NOW                                                                                        
+ Search   web · 2 people                 ≈   │                                  ▪▪▪·▪▪··▪⇢                                                  
+ ╭──────● A web-4c          ·▪▪▪▪··▪▪▪·▪     │              read 30% · edit 60% · talk 10%                                                  
+ ╰──────● C web-2           ››▪▪▪··▪▪››▪     │                                                                                              
+                                             │   IN TOUCH   ─ A api-9b 2                                                                    
+ Not in touch                          × 1   │                                                                                              
+        ● A infra-3         ··▪›··▪››··›     │   BY THE WAY you and your agents can ask it                                                  
+        ● A notes           ···▪··▪∿···▪     │                                                                                              
+        ○ A api-2f          idle 40m         │   write  by the way  copy                                                                    
         ● D ingest-1        ››››·›››››››     │                                                                                              
-        ○ D infra-1         idle 1h          │   write  by the way  copy                                                                    
+        ○ D infra-1         idle 1h          │                                                                                              
             × main.tf  introduce             │                                                                                              
                                              │                                                                                              
  · 1 quiet agent, folded                     │                                                                                              
                                              │                                                                                              
+                                             │                                                                                              
+                                             │                                                                                              
                                                                                                                                             
                                                                                                                                             
- ⏎ thread  ␣ close                                                                                                                  ? keys  
+ N nudge carol  ⏎ thread  ␣ close                                                                                                   ? keys  

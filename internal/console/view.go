@@ -276,12 +276,6 @@ func (m *model) homeLines(b *board) (pinned, body []line) {
 		for _, n := range shown {
 			person, _, _ := strings.Cut(n.who, "/")
 			pinned = append(pinned, line{text: m.glowing(n.key, m.needLine(b, lay, n), b.colours[person]), key: n.key})
-			if n.key != m.selected {
-				continue
-			}
-			if d, ok := m.needDetail(b, lay, n); ok { // a question by the way unfolds what settles it
-				pinned = append(pinned, d)
-			}
 		}
 		if more := len(b.needs) - len(shown); more > 0 {
 			pinned = append(pinned, line{text: pad("   "+st.dim.Render(fmt.Sprintf("+ %d more: ", more))+st.keyWord("n", "goes through them"), m.w),
@@ -455,10 +449,6 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 	if agent != "" {
 		who = agent
 	}
-	switch n.kind {
-	case needAsideHeld, needAsideCold: // who asked which of your agents
-		who += " " + g.aside + " " + shortName(agentName(n.to))
-	}
 	whoW := min(24, max(16, lay.name+8))
 	room := lay.right - 1 - 3 - cellWidth(initial) - whoW // for what they need
 	quote := func(word string, style func(...string) string) string {
@@ -472,15 +462,11 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 		text = quote("asks you ", st.dim.Render)
 	case needFailed:
 		text = quote("not delivered ", st.thorn.Render)
-	case needAsideHeld:
-		text = quote("by the way ", st.dim.Render)
-	case needAsideCold:
-		text = quote("by the way, cold ", st.dim.Render)
 	}
 	waited := m.now().Sub(n.since)
 	right := st.fuse(g, waited, true, 8) + " " + st.dim.Render(clock(waited))
 	if m.w < 64 {
-		text = st.teal.Render([...]string{"approve", "asks", "failed", "answer", "cold"}[n.kind])
+		text = st.teal.Render([...]string{"approve", "asks", "failed"}[n.kind])
 	}
 	if !m.motion && m.progress(animGlow, n.key) >= 0 {
 		text = st.tealBold.Render("new ") + text
@@ -488,14 +474,6 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 	left := "   " + initial + st.name.Render(fit(who, whoW-1, g))
 	left = pad(left, 3+cellWidth(initial)+whoW) + text
 	return pad(pad(left, lay.right-1)+" "+right, m.w)
-}
-
-// shortName is the end of an agent's name, where names differ: 9b for api-9b.
-func shortName(s string) string {
-	if i := strings.LastIndexAny(s, "-_"); i >= 0 && i < len(s)-1 {
-		return s[i+1:]
-	}
-	return s
 }
 
 // groupHeader names a constellation, the repos it spans, its people, and its harmony on the right. Folded, it shows

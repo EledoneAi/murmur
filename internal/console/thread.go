@@ -16,9 +16,9 @@ import (
 
 // A thread is one conversation in order: a constellation's, or the one with an agent or a person. Agents' words are
 // set in italics, the voice of the collective; people's are upright. Each message says whether it is sending,
-// delivered or failed. Questions asked by the way of its
-// agents, and by them, sit among the messages, set apart (see aside.go). The composer at the bottom knows whether its recipient is
-// busy or waiting, and says when it will read the message; asking by the way, it says how the answer comes.
+// delivered or failed. Questions asked by the way of its agents, and by them, sit among the messages, set apart
+// (see aside.go). The composer at the bottom knows whether its recipient is busy or waiting, and says when it will read
+// the message; asking by the way, it says how the answer comes.
 
 type thread struct {
 	name    string          // what the header calls it
@@ -30,13 +30,6 @@ type thread struct {
 	aside   bool            // the composer asks its recipient by the way: the agent won't see it
 	input   textarea.Model
 	scroll  int // lines scrolled up from the newest
-	// focus is the aside that waits for you which the thread was opened on from Needs you: y and x settle it while it
-	// waits, and only its lines carry their keys. jump scrolls to it on the next draw: to its first line you haven't
-	// had on screen, when it is taller than the screen. read says which of its lines you had, readOf of which aside.
-	focus  string
-	jump   bool
-	read   []bool
-	readOf string
 }
 
 func newInput() textarea.Model {
@@ -79,9 +72,6 @@ func (m *model) openThread(b *board, writing bool) tea.Cmd {
 		}
 		t.name, t.to = n.who, n.who
 		t.members[n.who] = true
-	}
-	if n, ok := m.selectedNeed(b); ok && (n.kind == needAsideHeld || n.kind == needAsideCold) { // opened on it
-		t.focus, t.jump, t.members[n.btw.To] = n.btw.ID, true, true
 	}
 	m.thread = t
 	m.resizeInput()
@@ -140,11 +130,10 @@ func (m *model) who(b *board, addr string, name ink) string {
 }
 
 // threadScreen draws the thread under the header: the messages and the asides, newest at the bottom, then the
-// composer. It notes which lines of the aside y would settle you have had on screen.
+// composer.
 func (m *model) threadScreen(b *board, room int) []line {
 	st, g, t := m.st, m.g, m.thread
 	msgs, asides := m.threadMsgs(), m.threadAsides()
-	target := m.waiting(asides)
 	who := func(addr string) string { return m.who(b, addr, st.name) }
 	textW := max(20, m.w-14)
 	lines := func(x protocol.Msg) []line { // a message as the thread shows it
@@ -199,18 +188,12 @@ func (m *model) threadScreen(b *board, room int) []line {
 	}
 	compose = append(compose, line{text: pad(" "+st.dim.Render(note), m.w)})
 
-	// the messages and the asides, newest at the bottom: only as many as the screen and the scroll show are drawn,
-	// all of them to jump to the aside y settles
+	// the messages and the asides, newest at the bottom: only as many as the screen and the scroll show are drawn
 	room = max(0, room-len(compose)) // a terminal too short for both keeps the composer
 	var body []line
-	below, tall := -1, 0 // the lines under the aside y settles, and its own
-	for i, j := len(msgs)-1, len(asides)-1; (i >= 0 || j >= 0) && (len(body) < room+t.scroll || t.jump); {
+	for i, j := len(msgs)-1, len(asides)-1; (i >= 0 || j >= 0) && len(body) < room+t.scroll; {
 		if j >= 0 && (i < 0 || asides[j].At >= msgs[i].At) {
-			a := m.asideLines(b, asides[j], textW, target != nil && asides[j].ID == target.ID)
-			if target != nil && asides[j].ID == target.ID {
-				below, tall = len(body), len(a)
-			}
-			body = append(a, body...)
+			body = append(m.asideLines(b, asides[j], textW), body...)
 			j--
 		} else {
 			body = append(lines(msgs[i]), body...)
@@ -220,68 +203,13 @@ func (m *model) threadScreen(b *board, room int) []line {
 	if len(msgs) == 0 && len(asides) == 0 {
 		body = []line{{text: pad("   "+st.dim.Render("No messages yet. Write below to start the conversation."), m.w)}}
 	}
-	if t.jump && below >= 0 {
-		t.scroll = scrollTo(t, target.ID, below, tall, room)
-	}
-	t.jump = false
 	t.scroll = max(0, min(t.scroll, len(body)-room))
-	if below >= 0 && target.State == ipc.AsideHeld {
-		m.sawLines(target.ID, below, tall, room)
-	}
 	start := max(0, len(body)-room-t.scroll)
 	shown := body[start:min(len(body), start+room)]
 	for len(shown) < room { // the newest messages sit just above the composer
 		shown = append([]line{{text: pad("", m.w)}}, shown...)
 	}
 	return append(shown, compose...)
-}
-
-// waiting is what y and x settle in the thread: the aside it was opened on from Needs you while that waits, else the
-// newest that waits for you, or nil. Only its lines carry the keys.
-func (m *model) waiting(asides []ipc.Aside) *ipc.Aside {
-	if i := slices.IndexFunc(asides, func(a ipc.Aside) bool { return a.ID == m.thread.focus && waits(a) }); i >= 0 {
-		return &asides[i]
-	}
-	return lastWaiting(asides)
-}
-
-// scrollTo is the thread's scroll that shows aside id, with below lines under it and tall of its own: where it is,
-// when it is on screen already; else just far enough for all of it; or, taller than the screen, from its first line
-// you haven't had on screen.
-func scrollTo(t *thread, id string, below, tall, room int) int {
-	switch {
-	case tall <= room && below >= t.scroll && below+tall <= t.scroll+room:
-		return t.scroll
-	case tall <= room && below < t.scroll:
-		return below
-	case tall <= room:
-		return below + tall - room
-	}
-	first := 0
-	if t.readOf == id && len(t.read) == tall {
-		for first < tall-1 && t.read[first] {
-			first++
-		}
-	}
-	return max(below, below+tall-first-room)
-}
-
-// sawLines notes the lines of held answer id, below lines from the bottom of the thread and tall of its own, that are
-// on screen now: once you have had all of them, y shares it.
-func (m *model) sawLines(id string, below, tall, room int) {
-	t := m.thread
-	if t.readOf != id || len(t.read) != tall { // another aside, or the screen's width changed how it wraps
-		t.read, t.readOf = make([]bool, tall), id
-	}
-	all := true
-	for i := range tall {
-		d := below + tall - 1 - i // its distance from the bottom
-		t.read[i] = t.read[i] || d >= t.scroll && d < t.scroll+room
-		all = all && t.read[i]
-	}
-	if all {
-		m.read[id] = true
-	}
 }
 
 // readsWhen says when the recipient will read a message: between two tool calls, at the end of its turn, or now.
@@ -350,17 +278,6 @@ func (m *model) threadKey(b *board, k tea.KeyPressMsg) tea.Cmd {
 		t.input, cmd = t.input.Update(k)
 		m.resizeInput()
 		return cmd
-	}
-	// y and x settle what waits for you: the aside the thread was opened on, else the newest that waits. y shares an
-	// answer only once all of it has been on screen: until then, it scrolls to it.
-	a := m.waiting(m.threadAsides())
-	if a != nil && (k.String() == "y" || k.String() == "x") {
-		if k.String() == "y" && a.State == ipc.AsideHeld && !m.read[a.ID] {
-			t.focus, t.jump = a.ID, true
-			m.outcome = outcome{text: "Read on: y shares " + agentName(a.To) + "'s answer once all of it has been on screen", at: m.now()}
-			return nil
-		}
-		return m.settle(*a, k.String() == "y")
 	}
 	switch k.String() {
 	case "esc", "q":

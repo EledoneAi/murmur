@@ -44,18 +44,16 @@ type Agent struct {
 	Op       string   `json:"op,omitempty"`
 	Dir      string   `json:"dir,omitempty"`
 	Also     []string `json:"also,omitempty"` // other repos the session touched, owner/name like Repo
-	// Btw says whether teammates can ask the agent something by the way, and how its person answers: BtwApprove
-	// (each answer waits for them) or BtwAuto. BtwMine when its person turned teammates' questions off: they and their
-	// own agents can still ask it. Empty when it can't be asked at all: its tool can't copy a session, or this one (an
+	// Btw says who can ask the agent something by the way: BtwAuto when teammates and their agents can; BtwMine when
+	// its person turned teammates' questions off, and only they and their own agents can. Empty when it can't be asked at all: its tool can't copy a session, or this one (an
 	// older version of it), or its laptop or the hub can't carry the question.
 	Btw string `json:"btw,omitempty"`
 }
 
-// How a person answers questions asked of their agents by the way, in Agent.Btw.
+// Who can ask an agent something by the way, in Agent.Btw.
 const (
-	BtwApprove = "approve"
-	BtwAuto    = "auto"
-	BtwMine    = "mine" // only its person and their agents may ask; older peers read it as empty
+	BtwAuto = "auto" // anyone: a copy answers on its own
+	BtwMine = "mine" // only its person and their agents
 )
 
 // Btw is a question asked of an agent by the way, and its answer. A throwaway copy of the agent's conversation, on
@@ -466,7 +464,7 @@ func (a *Agent) Clean() {
 	for i := range a.Aka {
 		a.Aka[i] = NameKey(a.Aka[i])
 	}
-	if a.Btw != BtwApprove && a.Btw != BtwAuto && a.Btw != BtwMine {
+	if a.Btw != BtwAuto && a.Btw != BtwMine {
 		a.Btw = ""
 	}
 	a.Context = min(max(a.Context, 0), 100)

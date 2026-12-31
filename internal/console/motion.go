@@ -1,7 +1,6 @@
 package console
 
 import (
-	"fmt"
 	"image/color"
 	"os"
 	"strings"
@@ -151,11 +150,6 @@ func needSentence(n need) string {
 		return n.who + " needs you: " + n.text
 	case needQuestion:
 		return n.who + " asks you: " + n.text
-	case needAsideHeld:
-		return n.asker + " asked your " + agentName(n.to) + " by the way; the answer waits for you"
-	case needAsideCold:
-		return fmt.Sprintf("%s asked your %s by the way, idle long: its copy would read %s tokens, and waits for your go",
-			n.asker, agentName(n.to), tokens(n.btw.Cold))
 	}
 	return "not delivered to " + n.who + ": " + n.why
 }

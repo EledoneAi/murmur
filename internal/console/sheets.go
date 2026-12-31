@@ -285,7 +285,7 @@ func (m *model) paletteItems(b *board) []item {
 	}
 	out = append(out, act("Filter the board", "/"), act("Inspect the selection", " "), act("Every key", "?"), act("Quit", "q"))
 	if !b.solo {
-		out = append(out, m.btwItems()...)
+		out = append(out, m.btwItem())
 	}
 	return out
 }
@@ -313,7 +313,7 @@ func (m *model) helpItems() []item {
 	if m.thread != nil {
 		keys = [][3]string{
 			{"THREAD", "w ⏎", "write"}, {"THREAD", "b", "ask by the way; the agent won't see it"}, {"THREAD", "⇥", "change the recipient"},
-			{"THREAD", "↑↓ j k", "scroll"}, {"THREAD", "y x", "settle a question by the way that waits for you"},
+			{"THREAD", "↑↓ j k", "scroll"},
 			{"THREAD", "x", "mark the conversation done"}, {"THREAD", "?", "these keys"}, {"THREAD", "esc q", "back to the board"},
 			{"THREAD", "⌃c", "quit"},
 		}
@@ -326,7 +326,6 @@ func (m *model) helpItems() []item {
 			{"MOVE", "home end", "top, bottom"}, {"MOVE", "n", "next thing that needs you, from anywhere"},
 			{"ACT", "⏎", "open the thread"}, {"ACT", "␣", "inspector on or off"}, {"ACT", "w", "write to the selected agent"},
 			{"ACT", "r", "reply to the selected question"}, {"ACT", "b", "ask the selected agent by the way; it won't see it"},
-			{"ACT", "y x", "share an answer by the way once you read it whole, or drop it"}, {"ACT", "y x", "let a cold question by the way run, or decline it"},
 			{"ACT", "x", "mark a question or failed message done; an agent not waiting"}, {"ACT", "i", "introduce two agents that are out of tune"},
 			{"ACT", "o", "open the pull request"}, {"ACT", "c", "copy the address"},
 			{"ACT", "g", "go to your agent's terminal (tmux, iTerm2, WezTerm, kitty)"}, {"ACT", "*", "pin a constellation to the top"},

@@ -449,7 +449,7 @@ func TestE2EAgentDetailsReachTheTeam(t *testing.T) {
 	})
 	want := protocol.Agent{Name: "a1", Repo: "Org/App", Status: "busy", Kinds: "rrexm", Loop: true, Context: 37, Added: 120, Deleted: 30,
 		Changed: 4, Base: "feat/auth", Detached: "9ac2c89", Op: "rebasing 3/7", Dir: "services/api", Also: []string{"Org/Web"},
-		Btw: protocol.BtwApprove} // a Claude Code agent, on a hub that carries questions by the way: alice shares each answer
+		Btw: protocol.BtwAuto} // a Claude Code agent, on a hub that carries questions by the way
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
 		t.Fatalf("bob sees %+v", got)
 	}
@@ -611,7 +611,7 @@ func (tm *team) olderLaptop(handle string, agents ...protocol.Agent) <-chan prot
 	return frames
 }
 
-// seesBtw waits until d's roster says how agent addr takes questions by the way: protocol.BtwApprove or BtwAuto, or ""
+// seesBtw waits until d's roster says how agent addr takes questions by the way: protocol.BtwAuto or BtwMine, or ""
 // when it can't be asked.
 func (tm *team) seesBtw(d *Daemon, addr, btw string) {
 	tm.t.Helper()
@@ -652,24 +652,16 @@ func (f *fakeAsker) hold() {
 	f.gate = make(chan struct{})
 }
 
-// A teammate's question to an agent whose person reads each answer first: the copy runs at once on the agent's laptop,
-// the answer waits there, and the asker hears so. Shared, the answer reaches the asker; dropped, the asker hears that.
-// The agent itself never sees a question.
-func TestE2EBtwApprove(t *testing.T) {
+// A teammate's question runs a copy at once on the laptop of the agent's person, and the answer reaches the asker. The
+// agent itself never sees the question.
+func TestE2EBtw(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	inb := newInbox(t)
 	alice := tm.laptop("alice")
-	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", inb))
-	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
+	_, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", inb))
+	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
 
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
-	tm.stands(bob, "q1", false, "bob's answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld })
-	tm.stands(alice, "q1", true, "alice hears it waits for bob", func(a aside) bool {
-		return a.State == ipc.AsideAsking && a.Note == "answered; waits for bob to share it" && a.Answer == ""
-	})
-	if r := call(bob, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve: %+v", r)
-	}
 	if a := tm.stands(alice, "q1", true, "alice has the answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: what are you stuck on?" ||
 		a.Tokens != 1200 || a.State != ipc.AsideAnswered {
 		t.Fatalf("alice's question: %+v", a)
@@ -677,53 +669,7 @@ func TestE2EBtwApprove(t *testing.T) {
 	if q := f.questions(); len(q) != 1 || q[0].From != "alice" {
 		t.Fatalf("the copies: %+v", q)
 	}
-
-	asks(t, alice, "q2", "bob/b1", "can you push?")
-	tm.stands(bob, "q2", false, "bob's second answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld })
-	if r := call(bob, ipc.Request{Op: "btw-decline", ID: "q2"}); !r.OK {
-		t.Fatalf("decline: %+v", r)
-	}
-	if a := tm.stands(alice, "q2", true, "alice hears bob dropped it", func(a aside) bool { return a.Final() }); a.Err != "bob didn't share the answer" ||
-		a.Answer != "" {
-		t.Fatalf("dropped: %+v", a)
-	}
 	inb.quiet(t, 100*time.Millisecond)
-}
-
-// With auto, a teammate's answer goes on its own. A question for an agent idle for over an hour waits for its person's
-// go even so, and its person sees what the copy would read; once they say go, the answer goes on its own.
-func TestE2EBtwAutoAndCold(t *testing.T) {
-	tm := newTeam(t, "alice", "bob")
-	transcript := filepath.Join(t.TempDir(), "conv-c.jsonl")
-	_ = os.WriteFile(transcript, []byte("{}\n"), 0o600)
-	three := time.Now().Add(-3*time.Hour - time.Minute)
-	_ = os.Chtimes(transcript, three, three)
-	b2 := agentSession("b2", "conv-c", newInbox(t))
-	b2.status, b2.since, b2.transcript, b2.act.Tokens = protocol.StatusIdle, three.UnixMilli(), transcript, 180000
-	alice := tm.laptop("alice")
-	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)), b2)
-	if err := bob.setBtwAnswers(ipc.BtwAuto); err != nil {
-		t.Fatal(err)
-	}
-	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
-
-	asks(t, alice, "q1", "bob/b1", "which port?")
-	if a := tm.stands(alice, "q1", true, "alice has b1's answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: which port?" {
-		t.Fatalf("auto: %+v", a)
-	}
-	asks(t, alice, "q2", "bob/b2", "where did you leave it?")
-	tm.stands(alice, "q2", true, "alice hears b2's question waits", func(a aside) bool {
-		return a.Note == "b2 has been idle for 3h; the question waits for bob's go"
-	})
-	if a := asideOf(bob, "q2", false); a.State != ipc.AsideCold || a.Cold != 180000 || len(f.questions()) != 1 {
-		t.Fatalf("cold, with auto: %+v, %d copies", a, len(f.questions()))
-	}
-	if r := call(bob, ipc.Request{Op: "btw-approve", ID: "q2"}); !r.OK {
-		t.Fatalf("go: %+v", r)
-	}
-	if a := tm.stands(alice, "q2", true, "alice has b2's answer", func(a aside) bool { return a.Final() }); a.Answer != "b2: where did you leave it?" {
-		t.Fatalf("after go: %+v", a)
-	}
 }
 
 // With off, teammates can't ask: the team sees only its person and their agents can, and the hub refuses for the
@@ -732,8 +678,8 @@ func TestE2EBtwOff(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice := tm.laptop("alice")
 	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
-	if err := bob.setBtwAnswers(ipc.BtwOff); err != nil {
+	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
+	if err := bob.setBtwAnswers("off"); err != nil {
 		t.Fatal(err)
 	}
 	tm.seesBtw(alice, "bob/b1", protocol.BtwMine)
@@ -752,7 +698,7 @@ func TestE2EBtwOff(t *testing.T) {
 func TestE2EBtwOlderLaptop(t *testing.T) {
 	tm := newTeam(t, "alice", "carol")
 	alice := tm.laptop("alice")
-	frames := tm.olderLaptop("carol", protocol.Agent{Name: "c1", Status: protocol.StatusBusy, Btw: protocol.BtwApprove})
+	frames := tm.olderLaptop("carol", protocol.Agent{Name: "c1", Status: protocol.StatusBusy, Btw: protocol.BtwAuto})
 	tm.until("alice sees carol/c1", func() bool { return strings.Contains(whoOf(alice), "carol/c1") })
 	tm.seesBtw(alice, "carol/c1", "")
 	asks(t, alice, "q1", "carol/c1", "which port?")
@@ -778,10 +724,11 @@ func TestE2EBtwOlderLaptop(t *testing.T) {
 func TestE2EBtwHubSwitchedOff(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, fa, _ := tm.btwLaptop("alice", "tok-alice", agentSession("a1", "conv-a", newInbox(t)))
-	bob, _, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
+	_, fb, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
+	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
+	fb.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
-	tm.stands(bob, "q1", false, "bob's answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld })
+	tm.until("bob's copy runs", func() bool { return len(fb.questions()) == 1 })
 
 	h := tm.cur.Load()
 	s := h.Settings()
@@ -813,20 +760,13 @@ func TestE2EBtwHubSwitchedOff(t *testing.T) {
 	}
 }
 
-// A person's own agent on their other laptop answers them at once, cold, with teammates' questions off there: their
-// own questions never wait.
+// A person's own agent on their other laptop answers them, with teammates' questions off there.
 func TestE2EBtwOwnAgentOnAnotherLaptop(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	token := tm.secondLaptop("alice")
-	transcript := filepath.Join(t.TempDir(), "conv-a2.jsonl")
-	_ = os.WriteFile(transcript, []byte("{}\n"), 0o600)
-	three := time.Now().Add(-3*time.Hour - time.Minute)
-	_ = os.Chtimes(transcript, three, three)
-	a2 := agentSession("a2", "conv-a2", newInbox(t))
-	a2.status, a2.since, a2.transcript = protocol.StatusIdle, three.UnixMilli(), transcript
 	alice := tm.laptop("alice")
-	other, f, _ := tm.btwLaptop("alice", token, a2)
-	if err := other.setBtwAnswers(ipc.BtwOff); err != nil {
+	other, f, _ := tm.btwLaptop("alice", token, agentSession("a2", "conv-a2", newInbox(t)))
+	if err := other.setBtwAnswers("off"); err != nil {
 		t.Fatal(err)
 	}
 	tm.seesBtw(alice, "alice/a2", protocol.BtwMine) // teammates can't ask it
@@ -846,10 +786,7 @@ func TestE2EBtwOwnAgentOnAnotherLaptop(t *testing.T) {
 func TestE2EBtwAskerReconnects(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, net := tm.btwLaptop("alice", "tok-alice")
-	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	if err := bob.setBtwAnswers(ipc.BtwAuto); err != nil {
-		t.Fatal(err)
-	}
+	_, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
 	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
 	f.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
@@ -874,9 +811,6 @@ func TestE2EBtwOwnerReconnects(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, _ := tm.btwLaptop("alice", "tok-alice")
 	bob, f, net := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	if err := bob.setBtwAnswers(ipc.BtwAuto); err != nil {
-		t.Fatal(err)
-	}
 	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
 	f.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
@@ -898,26 +832,23 @@ func TestE2EBtwOwnerReconnects(t *testing.T) {
 	}
 }
 
-// An agent asks a teammate's agent by the way. The copy hears it from the agent, and its person shares the answer once
-// the agent's tool stopped waiting: the answer reaches the agent as a message from the agent asked, once, and the
+// An agent asks a teammate's agent by the way. The copy hears it from the agent, and answers once the agent's tool stopped
+// waiting: the answer reaches the agent as a message from the agent asked, once, and the
 // console shows it as the question's answer, not as a message. The agent asked never sees the question.
 func TestE2EBtwAgentAsksAgent(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	ina, inb := newInbox(t), newInbox(t)
 	a1 := agentSession("a1", "conv-a", ina)
 	alice := tm.laptop("alice", a1)
-	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", inb))
-	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
+	_, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", inb))
+	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
 
+	f.hold()
 	if r := agentAsks(alice, a1, "q1", "bob/b1", "what are you stuck on?"); !r.OK {
 		t.Fatalf("btw: %+v", r)
 	}
-	tm.stands(bob, "q1", false, "bob's answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld && a.From == "alice/a1" })
-	tm.stands(alice, "q1", true, "a1's question waits for bob", func(a aside) bool { return a.Note == "answered; waits for bob to share it" })
 	waitsThenGoes(t, alice, a1, "q1")
-	if r := call(bob, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve: %+v", r)
-	}
+	f.gate <- struct{}{}
 	if got := ina.next(t); got != lateAnswer("bob/b1", "what are you stuck on?", "b1: what are you stuck on?") {
 		t.Fatalf("a1 got:\n%s", got)
 	}
@@ -935,16 +866,16 @@ func TestE2EBtwAgentAsksAgent(t *testing.T) {
 	}
 }
 
-// The hub restarts while a question waits for its person's go: the new hub knows nothing of it, and the answer still
-// reaches the asker once the person shares it. Nothing asks the question again.
+// The hub restarts while a copy answers: the new hub knows nothing of the question, and the answer still reaches the
+// asker. Nothing asks the question again.
 func TestE2EBtwHubRestarts(t *testing.T) {
 	tm := newTeam(t, "alice", "bob")
 	alice, _, _ := tm.btwLaptop("alice", "tok-alice")
 	bob, f, _ := tm.btwLaptop("bob", "tok-bob", agentSession("b1", "conv-b", newInbox(t)))
-	tm.seesBtw(alice, "bob/b1", protocol.BtwApprove)
+	tm.seesBtw(alice, "bob/b1", protocol.BtwAuto)
+	f.hold()
 	asks(t, alice, "q1", "bob/b1", "what are you stuck on?")
-	tm.stands(bob, "q1", false, "bob's answer waits for him", func(a aside) bool { return a.State == ipc.AsideHeld })
-	tm.stands(alice, "q1", true, "alice hears it waits for bob", func(a aside) bool { return a.Note == "answered; waits for bob to share it" })
+	tm.until("bob's copy runs", func() bool { return len(f.questions()) == 1 })
 	alice.mu.Lock()
 	oldAlice := alice.out
 	alice.mu.Unlock()
@@ -959,9 +890,7 @@ func TestE2EBtwHubRestarts(t *testing.T) {
 	if a := asideOf(alice, "q1", true); a.State != ipc.AsideAsking {
 		t.Fatalf("after the hub's restart: %+v", a)
 	}
-	if r := call(bob, ipc.Request{Op: "btw-approve", ID: "q1"}); !r.OK {
-		t.Fatalf("approve: %+v", r)
-	}
+	f.gate <- struct{}{}
 	if a := tm.stands(alice, "q1", true, "alice has the answer", func(a aside) bool { return a.Final() }); a.Answer != "b1: what are you stuck on?" {
 		t.Fatalf("after the hub's restart: %+v", a)
 	}

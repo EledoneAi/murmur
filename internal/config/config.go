@@ -31,9 +31,7 @@ type Config struct {
 	// Retitles is "off" when this laptop's person doesn't want copies of their agents' conversations, at their cost,
 	// to give a conversation a new title once its focus moved on.
 	Retitles string `json:"retitles,omitempty"`
-	// BtwAnswers is how this laptop answers teammates' questions asked of its agents by the way: "" or "approve"
-	// (each answer waits for this person), "auto" (but for an agent idle over an hour), "all", or "off" (teammates
-	// can't ask).
+	// BtwAnswers is "off" when teammates and their agents can't ask this laptop's agents anything by the way.
 	BtwAnswers string `json:"btw_answers,omitempty"`
 	// Agreements are the team's, as its hub last sent them: sessions that start before the daemon reaches the hub
 	// get them too.

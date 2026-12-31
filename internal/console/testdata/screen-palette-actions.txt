@@ -1,17 +1,15 @@
  ╭─┬─╮
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live
 
- ◆ Needs you  3    ╭──────────────────────────────────────────────────────────────────────╮
+ ◆ Needs you  2    ╭──────────────────────────────────────────────────────────────────────╮
    A api-1a        │ › api9b▏                           agents · people · files · actions │   ━━╸───── 3:12
-   C carol ↝ 9b    │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:30
-   D dave          │   AGENTS                                                             │   ━─────── 1:05
-                   │ ▌ ● A api-9b                                         feat/billing-v2 │
- Billing   api · 3 │                                                                      │e on certifier.go
-   ╭────◆ A api-1a │ ⏎ go   esc close                                                     │   ━━╸───── 3:12
- ╭─┴─┬──● A api-9b ╰──────────────────────────────────────────────────────────────────────╯   ›▪·›››⇢›·▪››
-▌│   ╰──● B main-1     main                    Review the billing config                      ·▪···∿······    
-▌│            ↳ Reading billing/config.go · context 12%                                                       
- ╰──────◇ C billing-2  feat/billing-certifier  waiting for carol                              ━━━━━━━─ 8:40
+   D dave          │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:05
+                   │   AGENTS                                                             │
+ Billing   api · 3 │ ▌ ● A api-9b                                         feat/billing-v2 │e on certifier.go
+   ╭────◆ A api-1a │                                                                      │   ━━╸───── 3:12
+ ╭─┴─┬──● A api-9b │ ⏎ go   esc close                                                     │   ›▪·›››⇢›·▪››
+ │   ╰──● B main-1 ╰──────────────────────────────────────────────────────────────────────╯   ·▪···∿······
+▌╰──────◇ C billing-2  feat/billing-certifier  waiting for carol                              ━━━━━━━─ 8:40   
 
  Search   web · 2 people                                                                                   ≈
  ╭──────● A web-4c     feat/search-ui          Search filters and empty states                ·▪▪▪▪··▪▪▪·▪
@@ -29,4 +27,6 @@
 
 
 
- ⏎ thread  ␣ inspect  w write  b by the way  c copy                                                   ? keys
+
+
+ N nudge carol  ⏎ thread  ␣ inspect  w write  b by the way  c copy                                    ? keys

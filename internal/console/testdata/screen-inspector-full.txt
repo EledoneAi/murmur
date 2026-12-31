@@ -1,21 +1,18 @@
  ╭─┬─╮                                                                              
  ● ● ●  murmur    Team    Mine    All      A alice · 4 online · 12 agents   ● live  
                                                                                     
-  B main-1                                                            ● working 4m  
-  Review the billing config                                                         
+  C billing-2                                              ◇ waits on its owner 8m  
+  Split the certifier                                                               
                                                                                     
-  PLACE      acme/api main                                                          
+  PLACE      acme/api feat/billing-certifier                                        
                                                                                     
-  NOW        Reading billing/config.go                                              
-                         ··∿····▪···∿······                                         
-             read 83% · edit 5% · web 11%                                           
+  NOW                                                                               
+                                 ▪▪▪·▪▪··▪⇢                                         
+             read 30% · edit 60% · talk 10%                                         
                                                                                     
-  CONTEXT      12%                                                                  
+  IN TOUCH   ─ A api-9b 2                                                           
                                                                                     
-  IN TOUCH   ─ A api-9b 1                                                           
-                                                                                    
-  BY THE WAY you and your agents can ask it; bob reads answers first                
-             ↝ you 6m · answered “What's left in the billing config review?”        
+  BY THE WAY you and your agents can ask it                                         
                                                                                     
   write  by the way  copy                                                           
                                                                                     
@@ -29,4 +26,7 @@
                                                                                     
                                                                                     
                                                                                     
- n next need  ⏎ thread  ␣ close                                             ? keys  
+                                                                                    
+                                                                                    
+                                                                                    
+ n next need  N nudge carol  ⏎ thread  ␣ close                              ? keys  

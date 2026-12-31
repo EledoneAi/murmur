@@ -1,23 +1,22 @@
  ╭─┬─╮
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live
 
- ◆ Needs you  3    ╭──────────────────────────────────────────────────────────────────────╮
+ ◆ Needs you  2    ╭──────────────────────────────────────────────────────────────────────╮
 ▌  A api-1a        │ › web▏                             agents · people · files · actions │   ━━╸───── 3:12   
-   C carol ↝ 9b    │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:30
-   D dave          │   AGENTS                                                             │   ━─────── 1:05
-                   │ ▌ ● A web-4c                                          feat/search-ui │
- Billing   api · 3 │   ● C web-2                                          feat/search-api │e on certifier.go
-   ╭────◆ A api-1a │                                                                      │   ━━╸───── 3:12
- ╭─┴─┬──● A api-9b │   REPOS                                                              │   ›▪·›››⇢›·▪››
- │   ╰──● B main-1 │   acme/web                                                  2 agents │   ·▪···∿······
- ╰──────◇ C billing│                                                                      │   ━━━━━━━─ 8:40
-                   │   TEAMMATES ASKING YOUR AGENTS BY THE WAY                            │
- Search   web · 2 p│   Each answer waits for you to share it    now · btw-answers approve │                ≈
- ╭──────● A web-4c │   Answers go out on their own                       btw-answers auto │   ·▪▪▪▪··▪▪▪·▪
- ╰──────● C web-2  │   Every answer goes out, idle agents' too            btw-answers all │   ››▪▪▪··▪▪››▪
+   D dave          │ ──────────────────────────────────────────────────────────────────── │   ━─────── 1:05
+                   │   AGENTS                                                             │
+ Billing   api · 3 │ ▌ ● A web-4c                                          feat/search-ui │e on certifier.go
+   ╭────◆ A api-1a │   ● C web-2                                          feat/search-api │   ━━╸───── 3:12
+ ╭─┴─┬──● A api-9b │                                                                      │   ›▪·›››⇢›·▪››
+ │   ╰──● B main-1 │   REPOS                                                              │   ·▪···∿······
+ ╰──────◇ C billing│   acme/web                                                  2 agents │   ━━━━━━━─ 8:40
                    │                                                                      │
- Not in touch      │ ⏎ go   esc close                                                     │  × 1 out of tune
-        ● A infra-3╰──────────────────────────────────────────────────────────────────────╯   ··▪›··▪››··›
+ Search   web · 2 p│ ⏎ go   esc close                                                     │                ≈
+ ╭──────● A web-4c ╰──────────────────────────────────────────────────────────────────────╯   ·▪▪▪▪··▪▪▪·▪
+ ╰──────● C web-2      feat/search-api         Search endpoint pagination                     ››▪▪▪··▪▪››▪
+
+ Not in touch                                                                                × 1 out of tune
+        ● A infra-3    chore/tf-providers      Upgrade the Terraform providers                ··▪›··▪››··›
         ● A notes      ⌂ notes                 Draft the weekly plan                          ···▪··▪∿···▪
         ○ A api-2f     feat/billing-v2         Billing fixtures for the rerun                 idle 40m
         ● D ingest-1   queue-v2                looping? the same command again and again      ››››·›››››››
@@ -25,6 +24,7 @@
             × main.tf  infra-3 and infra-1 both change it, never talked  introduce
 
  · 1 quiet agent, folded
+
 
 
 
