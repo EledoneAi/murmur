@@ -113,14 +113,14 @@ func (s *session) agent(withFiles bool) protocol.Agent {
 		App: s.app, Status: status, Needs: needs, Since: s.since, Doing: s.act.Doing,
 		Kinds: s.act.Kinds, Loop: s.act.Loop, Context: s.act.Context,
 		Added: s.st.Added, Deleted: s.st.Deleted, Changed: s.st.Changed,
-		Base: s.st.Base, Detached: s.st.Detached, Op: s.st.Op, Dir: s.st.Dir, Also: slices.Clone(s.also)}
+		Base: s.st.Base, Detached: s.st.Detached, Op: s.st.Op, Dir: s.st.Dir, Tree: s.tree, Also: slices.Clone(s.also)}
 	// the conversation's last pull request, while it works in that PR's repo, known by its name: a fork's origin has
 	// another owner than the repo its pull requests go to
 	if s.act.PRRepo == "" || strings.EqualFold(path.Base(s.act.PRRepo), path.Base(s.repo)) {
 		a.PR, a.PRURL = s.act.PR, s.act.PRURL
 	}
 	if withFiles {
-		a.Tree, a.Files = s.tree, slices.Clone(s.files)
+		a.Files = slices.Clone(s.files)
 	}
 	a.Clean() // titles, actions and branches come from the model and from git: this laptop's console prints them too
 	return a

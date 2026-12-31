@@ -108,7 +108,7 @@ func scan(cwd string) Result {
 
 	seen := map[string]bool{}
 	add := func(p string) {
-		if p != "" && !seen[p] && len(seen) < 5000 { // cut to 300 below, once lockfiles and ignored files are out
+		if p != "" && !seen[p] && !junk(p) && len(seen) < 5000 { // cut to 300 below, once ignored files are out
 			seen[p] = true
 			r.Files = append(r.Files, p)
 		}
@@ -128,7 +128,6 @@ func scan(cwd string) Result {
 	for _, p := range paths {
 		add(p)
 	}
-	r.Files = slices.DeleteFunc(r.Files, func(p string) bool { return lockfiles[filepath.Base(p)] })
 	r.Files, err = dropUnshared(ctx, r.Top, r.Files)
 	whole = whole && err == nil
 	r.Files = r.Files[:min(len(r.Files), 300)]
@@ -469,6 +468,14 @@ var lockfiles = map[string]bool{
 	"package-lock.json": true, "yarn.lock": true, "pnpm-lock.yaml": true, "bun.lock": true, "bun.lockb": true,
 	"go.sum": true, "Cargo.lock": true, "uv.lock": true, "poetry.lock": true, "Pipfile.lock": true,
 	"Gemfile.lock": true, "composer.lock": true, "flake.lock": true, "Podfile.lock": true, "pubspec.lock": true,
+}
+
+// toolFolders are what package managers write, when no .gitignore covers them: thousands of files nobody edits.
+var toolFolders = map[string]bool{"node_modules": true, ".pnpm-store": true, ".venv": true, "__pycache__": true}
+
+// junk says whether a changed file never counts as an overlap, in any repo.
+func junk(p string) bool {
+	return lockfiles[filepath.Base(p)] || slices.ContainsFunc(strings.Split(p, "/"), func(dir string) bool { return toolFolders[dir] })
 }
 
 // unsharedAttrs are the .gitattributes that keep a file out of overlaps: generated or vendored code, binary

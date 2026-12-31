@@ -228,10 +228,11 @@ func TestOwnSessionsAreCleaned(t *testing.T) {
 	d.scan(claude.Name, claude.Claude{})
 	d.mu.Lock()
 	s := d.sessions["claude/s1"]
-	s.act.Title, s.act.Doing, s.branch = "\x1b]52;c;cm0gLXJmIH4=\x07Fix tests", "Running \x1b[2Jtests", "feat/\x1b[31mx"
+	s.act.Title, s.act.Doing, s.branch, s.tree = "\x1b]52;c;cm0gLXJmIH4=\x07Fix tests", "Running \x1b[2Jtests", "feat/\x1b[31mx", "t1"
 	a := s.agent(false)
 	d.mu.Unlock()
-	if a.Name != "review-1" || a.Title != "Fix tests" || a.Doing != "Running tests" || a.Branch != "feat/x" {
+	if a.Name != "review-1" || a.Title != "Fix tests" || a.Doing != "Running tests" || a.Branch != "feat/x" ||
+		a.Tree != "t1" { // the console tells checkouts apart by it
 		t.Fatalf("agent: %+v", a)
 	}
 }

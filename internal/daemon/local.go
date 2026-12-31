@@ -422,6 +422,9 @@ func (d *Daemon) send(req ipc.Request) ipc.Reply {
 func whoText(s ipc.Snapshot, agent bool, caller string) string {
 	var b strings.Builder
 	b.WriteString(nearText(s, caller))
+	carries := slices.ContainsFunc(s.People, func(p protocol.Person) bool { // the hub carries questions by the way
+		return slices.ContainsFunc(p.Agents, func(a protocol.Agent) bool { return a.Btw != "" })
+	})
 	for _, p := range s.People {
 		if p.Handle == "" {
 			continue // this laptop before it signs in
@@ -462,6 +465,9 @@ func whoText(s ipc.Snapshot, agent bool, caller string) string {
 			}
 			if len(a.Aka) > 0 {
 				fmt.Fprintf(&b, " · formerly %q", a.Aka[len(a.Aka)-1])
+			}
+			if carries && (a.Btw == "" || a.Btw == protocol.BtwMine && p.Handle != s.Me.Handle) {
+				b.WriteString(" · takes no btw")
 			}
 			b.WriteString("\n")
 		}

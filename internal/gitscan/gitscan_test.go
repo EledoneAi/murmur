@@ -70,6 +70,8 @@ func TestOverlapFilesSkipGeneratedAndData(t *testing.T) {
 	for i := range 350 {
 		_ = os.WriteFile(filepath.Join(dir, "traces", fmt.Sprintf("run-%03d.jsonl", i)), []byte("{}\n"), 0o644)
 	}
+	_ = os.MkdirAll(filepath.Join(dir, "web", ".pnpm-store", "v11"), 0o755) // nor what a package manager left there
+	_ = os.WriteFile(filepath.Join(dir, "web", ".pnpm-store", "v11", "index.db"), []byte("x"), 0o644)
 	_ = os.MkdirAll(filepath.Join(dir, "src"), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "src", "new_feature.go"), []byte("package src\n"), 0o644)
 	if got := strings.Join(Read(dir).Files, ","); got != ".gitattributes,notes/réunion 14.md,server.go,src/new_feature.go" {

@@ -370,8 +370,9 @@ console, MCP server (who, send, btw) <--(local socket)------------------ daemon
   wasn't delivered.
 - **Overlaps.** Before an agent edits a file that an agent in another checkout of the repo is changing, its first
   edit of that file is turned back once with the other agent's name, so it can message it before going on. The
-  console lists the overlaps that hold now. Lockfiles, files your `.gitattributes` marks `linguist-generated`,
-  `linguist-vendored`, `-diff` or `murmur-ignore`, and the paths the team's admins ignore never count.
+  console lists the overlaps that hold now. Lockfiles, what package managers write (`node_modules`,
+  `.pnpm-store`, `.venv`, `__pycache__`), files your `.gitattributes` marks `linguist-generated`, `linguist-vendored`,
+  `-diff` or `murmur-ignore`, and the paths the team's admins ignore never count.
 - **Briefs.** Each session starts knowing who else works in its repo, what overlaps, which messages wait for it,
   and the team's agreements.
 - **Asking by the way.** A question, from a person or an agent, goes to the laptop of the agent's person, through
