@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,22 +21,23 @@ import (
 )
 
 // An agent whose harness is a harness.Replier (Claude Code) answers murmur's messages with its harness's own tool for
-// messages between sessions (SendMessage). Murmur hands it each message from a socket of its own that stands for the
-// sender, peers/<hash>.sock, and the agent answers to it as to any session. The daemon sends the answer on through the
-// hub, as that agent, under the topic of their exchange. The sockets live in a folder only this person can open, as the
-// daemon's own socket does, which already lets their programs send as them and their agents.
+// messages between sessions (SendMessage), which says nothing of topics. Murmur hands it each message from a socket of
+// its own that stands for the sender on that topic, peers/<hash>.sock, and the agent answers to it as to any session. The
+// daemon sends the answer on through the hub, as that agent, under the same topic. The sockets live in a folder only this
+// person can open, as the daemon's own socket does, which already lets their programs send as them and their agents.
 
-// maxPeers is how many senders' sockets the daemon keeps listening: past it, the one opened first closes.
+// maxPeers is how many of these sockets the daemon keeps listening: past it, the one used longest ago closes.
 // ponytail: an agent answering a sender whose socket closed hears that SendMessage failed, and answers with send.
 const maxPeers = 200
 
 func peersDir() string { return filepath.Join(config.Dir(), "peers") }
 
-// peerSockLocked is the listening socket that stands for address addr, or "" when none can listen.
-func (d *Daemon) peerSockLocked(addr string) string {
-	sum := sha256.Sum256([]byte(addr))
+// peerSockLocked is the listening socket that stands for address addr on a topic, or "" when none can listen.
+func (d *Daemon) peerSockLocked(addr, topic string) string {
+	sum := sha256.Sum256([]byte(addr + "\x00" + topic))
 	path := filepath.Join(peersDir(), hex.EncodeToString(sum[:6])+".sock")
 	if d.peers[path] != nil {
+		d.peerOrder = append(slices.DeleteFunc(d.peerOrder, func(p string) bool { return p == path }), path)
 		return path
 	}
 	if err := os.MkdirAll(peersDir(), 0o700); err != nil {
@@ -63,21 +65,21 @@ func (d *Daemon) peerSockLocked(addr string) string {
 			if err != nil {
 				return
 			}
-			go d.peerConn(c, addr)
+			go d.peerConn(c, addr, topic)
 		}
 	}()
 	return path
 }
 
-// peerConn reads what a session sends the socket that stands for to: its answers, one JSON line each.
-func (d *Daemon) peerConn(c net.Conn, to string) {
+// peerConn reads what a session sends the socket that stands for to on a topic: its answers, one JSON line each.
+func (d *Daemon) peerConn(c net.Conn, to, topic string) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	r := bufio.NewReader(io.LimitReader(c, 1<<20))
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 {
-			d.peerLine(line, to)
+			d.peerLine(line, to, topic)
 		}
 		if err != nil {
 			return
@@ -87,7 +89,7 @@ func (d *Daemon) peerConn(c net.Conn, to string) {
 
 // peerLine sends on a session's answer to the agent or person to: a "user" line from Claude Code's SendMessage, which
 // names in from the sending session's own inbox socket. Lines of any other kind say nothing murmur acts on.
-func (d *Daemon) peerLine(line []byte, to string) {
+func (d *Daemon) peerLine(line []byte, to, topic string) {
 	var f struct {
 		Type    string `json:"type"`
 		From    string `json:"from"`
@@ -112,7 +114,7 @@ func (d *Daemon) peerLine(line []byte, to string) {
 		return
 	}
 	req := ipc.Request{Op: "send", Harness: s.harness, PID: s.pid, Session: s.id, To: to,
-		Text: harness.Unwrap(f.Message.Content), Topic: d.topicLocked(d.me.Handle+"/"+s.name, to)}
+		Text: harness.Unwrap(f.Message.Content), Topic: topic}
 	name := s.name
 	d.mu.Unlock()
 	if r := d.send(req); !r.OK {
@@ -121,15 +123,4 @@ func (d *Daemon) peerLine(line []byte, to string) {
 		d.record(note)
 		d.handOver(note, name)
 	}
-}
-
-// topicLocked is the topic of the latest message between a and b that has one.
-func (d *Daemon) topicLocked(a, b string) string {
-	for i := len(d.history) - 1; i >= 0; i-- {
-		m := d.history[i]
-		if m.Topic != "" && (m.From == a && m.To == b || m.From == b && m.To == a) {
-			return m.Topic
-		}
-	}
-	return ""
 }
