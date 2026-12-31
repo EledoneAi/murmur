@@ -161,7 +161,7 @@ func (m *model) inspectorLines(b *board, w int) []line {
 	}
 	add("")
 
-	// the actions, each a word with its key in it, as many as fit; mute's z isn't in its word, so it stays in the footer
+	// the actions, each a word with its key in it, as many as fit
 	acts := []string{"write", "copy"}
 	if b.askable(r) {
 		acts = []string{"write", "by the way", "copy"}

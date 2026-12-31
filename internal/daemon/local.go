@@ -118,25 +118,6 @@ func (d *Daemon) serve(c net.Conn) {
 		}
 		d.mu.Unlock()
 		_ = enc.Encode(r)
-	case "mute", "unmute":
-		var text string
-		var err error
-		if req.Op == "mute" {
-			text, err = d.mute(req.To, req.Text)
-		} else {
-			text, err = d.unmute(req.To)
-		}
-		if err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true, Text: text})
-		}
-	case "approve", "decline":
-		if err := d.answer(req.Op, req.ID); err != nil {
-			_ = enc.Encode(ipc.Reply{Err: err.Error()})
-		} else {
-			_ = enc.Encode(ipc.Reply{OK: true})
-		}
 	case "btw":
 		_ = enc.Encode(d.askBtw(req))
 	case "btw-wait":

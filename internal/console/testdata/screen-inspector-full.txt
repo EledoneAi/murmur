@@ -1,32 +1,32 @@
  ╭─┬─╮                                                                              
  ● ● ●  murmur    Team    Mine    All      A alice · 4 online · 12 agents   ● live  
                                                                                     
-  A api-9b                                                           ● working 12m  
-  Rerun billing on staging                                                          
+  B main-1                                                            ● working 4m  
+  Review the billing config                                                         
                                                                                     
-  PLACE      acme/api feat/billing-v2²                                              
-             checkout 2 of this branch                                              
+  PLACE      acme/api main                                                          
                                                                                     
-  NOW        Running go test ./billing/ -run Rerun                                  
-             ···›▪▪·›››▪›··⇢▪›››▪·›››⇢›·▪››                                         
-             read 26% · edit 20% · run 46% · talk 6%                                
+  NOW        Reading billing/config.go                                              
+                         ··∿····▪···∿······                                         
+             read 83% · edit 5% · web 11%                                           
                                                                                     
-  LAST SAID  “The rerun passes locally; staging next, once carol's split lands.”    
+  CONTEXT      12%                                                                  
                                                                                     
-  CHANGES    +214 −38 in 6 files · #1822                                            
-  CONTEXT    ▆ 78% · compacts soon                                                  
+  IN TOUCH   ─ A api-9b 1                                                           
                                                                                     
-  IN TOUCH   ─ C billing-2 2                                                        
-             ─ A api-1a 1                                                           
-             ┄ B main-1 held for you                                                
+  BY THE WAY you and your agents can ask it; bob reads answers first                
+             ↝ you 6m · answered “What's left in the billing config review?”        
                                                                                     
-  HARMONY    ≈ certifier.go · talking with billing-2                                
-                                                                                    
-  BY THE WAY teammates and agents can ask it; you share answers                     
-             ↝ carol 1m · answer held for you “Does rerun.go still call the old cer…
-                                                                                    
-  write  by the way  copy  open #1822  go to terminal                               
+  write  by the way  copy                                                           
                                                                                     
                                                                                     
                                                                                     
- n next need  ⏎ thread  ␣ close  z mute                                     ? keys  
+                                                                                    
+                                                                                    
+                                                                                    
+                                                                                    
+                                                                                    
+                                                                                    
+                                                                                    
+                                                                                    
+ n next need  ⏎ thread  ␣ close                                             ? keys  

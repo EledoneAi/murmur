@@ -34,10 +34,8 @@ type Snapshot struct {
 	Failed  map[string]string `json:"failed,omitempty"`
 	Outbox  []protocol.Msg    `json:"outbox,omitempty"`
 	Done    map[string]bool   `json:"done"`
-	Asks    []protocol.Msg    `json:"asks,omitempty"` // messages a mute holds, waiting for this person
 	Version string            `json:"version"`
 	Update  string            `json:"update,omitempty"` // the team's version, when it is newer than this laptop's
-	Mutes   []string          `json:"mutes,omitempty"`  // what this person muted, in force now
 	// Asides are the questions asked by the way in the last day: this person's, and those asked of this person's
 	// agents, oldest first. Said has every agent of this laptop's that its coding tool lets be asked by the way, by name,
 	// with the first line of what it last said in its own words, "" until it has said something: an agent in it is on

@@ -18,7 +18,7 @@
         ↳ Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.        
           y share   x drop                                                                                    
                                                                                                               
- 14:31  B main-1 ┄⇢ A api-9b                                                                    held for you  
+ 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
           Staging uses the shadow certifier too; keep the alias until Friday.                                 
                                                                                                               
  14:31  A alice ↝ A api-9b  by the way                                                its copy is answering…  

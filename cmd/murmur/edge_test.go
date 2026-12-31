@@ -28,7 +28,6 @@ func TestUnknownOptionEdges(t *testing.T) {
 		{[]string{"join", "--"}, "--"},
 		{[]string{"version", "--json"}, "--json"},
 		{[]string{"", "extra"}, "extra"},
-		{[]string{"mute", "bob", "-5m"}, ""},
 		{[]string{"send", "bob", "--yes"}, ""},
 		{[]string{"hook", "claude", "SessionStart"}, ""},
 		{[]string{"bogus", "--yes"}, ""}, // an unknown command is refused as one
@@ -75,8 +74,6 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"join", "a.com", "b.com"}, 2, `unknown option "b.com"`},
 		{[]string{"updates", "sometimes"}, 2, "unknown option"},
 		{[]string{"send", "bob"}, 1, "usage: murmur send"},
-		{[]string{"mute"}, 1, "usage: murmur mute"},
-		{[]string{"mute", "bob", "2h", "extra"}, 1, "usage: murmur mute"},
 		{[]string{"update"}, 1, "not in a team yet"},
 		{[]string{"update", "--check"}, 1, "not in a team yet"},
 		{[]string{"version"}, 0, "murmur "},

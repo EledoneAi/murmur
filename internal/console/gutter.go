@@ -8,7 +8,7 @@ import (
 
 // The nerve gutter: seven cells left of a constellation's lamps, where the links between its agents run. Each link
 // takes a lane, a vertical line between its two rows, and turns right at each end into the lamp. Bright lines join
-// different people's agents, dim ones a person's own, and dashed ones carry a message a mute holds for you.
+// different people's agents, dim ones a person's own, and dashed ones carry a question by the way that waits for you.
 
 const (
 	gutterW  = 7

@@ -44,7 +44,7 @@ func (r *agentRef) idleFor(now time.Time) time.Duration {
 type link struct {
 	a, b    int  // member indexes, a < b
 	between bool // different people's agents: a bright line; one person's own: a dim one
-	held    bool // a mute holds a message between them, waiting for you: dashed
+	held    bool // a question by the way between them waits for you: dashed
 	count   int
 }
 
@@ -80,7 +80,6 @@ type needKind int
 const (
 	needApprove   needKind = iota // one of your agents waits for you in its terminal
 	needQuestion                  // a person or an agent asked you something
-	needHeld                      // a mute holds a message for one of your agents
 	needFailed                    // a message you sent didn't get through
 	needAsideHeld                 // your agent's answer to a teammate's question by the way waits for you to share it
 	needAsideCold                 // a teammate's question by the way to your agent, idle long, waits for your go
@@ -91,7 +90,7 @@ type need struct {
 	key   string
 	kind  needKind
 	who   string // the address it comes from: your agent, or whoever asked or sent
-	to    string // for a held message: your agent it was for
+	to    string // for a question by the way: your agent it asks
 	text  string
 	why   string // for a failed message
 	since time.Time
@@ -215,10 +214,7 @@ func buildBoard(s ipc.Snapshot, now time.Time, sc scope) *board {
 			links = append(links, seen{m, false})
 		}
 	}
-	for _, m := range s.Asks {
-		links = append(links, seen{m, true})
-	}
-	for _, a := range s.Asides { // one that waits for you is dashed, as a held message
+	for _, a := range s.Asides { // one that waits for you is dashed
 		if byAgent(a) {
 			links = append(links, seen{protocol.Msg{From: a.From, To: a.To, At: a.At}, waits(a)})
 		}
@@ -632,10 +628,9 @@ func (b *board) assignPeople(me protocol.Person, people []protocol.Person) {
 	}
 }
 
-// buildNeeds lists what needs you, oldest first: your agents waiting for you, questions to you, messages a mute
-// holds for your agents, messages you sent that didn't get through, and teammates' questions by the way to your
-// agents whose answer waits for you to share it, or which wait for your go. Answers by the way delivered as messages
-// are not messages here.
+// buildNeeds lists what needs you, oldest first: your agents waiting for you, questions to you, messages
+// you sent that didn't get through, and teammates' questions by the way to your agents whose answer waits for you to
+// share it, or which wait for your go. Answers by the way delivered as messages are not messages here.
 func buildNeeds(s ipc.Snapshot, byAddr map[string]*agentRef, delivered map[string]bool, now time.Time) []need {
 	var out []need
 	for _, r := range byAddr {
@@ -655,10 +650,6 @@ func buildNeeds(s ipc.Snapshot, byAddr map[string]*agentRef, delivered map[strin
 			out = append(out, need{key: "need:msg:" + m.ID, kind: needQuestion, who: m.From, text: firstLine(m.Text),
 				since: time.UnixMilli(m.At), ref: byAddr[m.From], msg: m})
 		}
-	}
-	for _, m := range s.Asks {
-		out = append(out, need{key: "need:held:" + m.ID, kind: needHeld, who: m.From, to: m.To, text: firstLine(m.Text),
-			since: time.UnixMilli(m.At), ref: byAddr[m.From], msg: m})
 	}
 	for _, m := range append(slices.Clone(s.Msgs), s.Outbox...) {
 		if why, ok := s.Failed[m.ID]; ok && !s.Done[m.ID] && !delivered[m.ID] {

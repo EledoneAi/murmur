@@ -1,16 +1,15 @@
- ●─●─●  murmur                               ◆ 4   A ● live 
+ ●─●─●  murmur                               ◆ 3   A ● live 
                                                             
- ◆ Needs you  4                                             
+ ◆ Needs you  3                                             
    A api-1a             approve             ━━╸───── 3:12   
    C carol ↝ 9b         answer              ━─────── 1:30   
    D dave               asks                ━─────── 1:05   
-   B main-1 ┄⇢ 9b       held                ╸─────── 0:40   
                                                             
  Billing   api · 3 people                                ≈  
-▌  ╭────◆ A api-1a                          ━━╸───── 3:12   
-▌  │          ↳ Running go test ./ocr/... · +51 −4 in 3 f…  
- ╭─┴─┬┄┄● A api-9b                          ›▪·›››⇢›·▪››    
- │   ╰┄┄● B main-1                          ·▪···∿······    
+   ╭────◆ A api-1a                          ━━╸───── 3:12   
+▌╭─┴─┬──● A api-9b                          ›▪·›››⇢›·▪››    
+▌│   │        ↳ Running go test ./billing/ -run Rerun · +…  
+ │   ╰──● B main-1                          ·▪···∿······    
  ╰──────◇ C billing-2                       ━━━━━━━─ 8:40   
                                                             
  Search   web · 2 people                                 ≈  
@@ -29,4 +28,5 @@
                                                             
                                                             
                                                             
- g terminal  ⏎ thread  ␣ inspect  w write           ? keys  
+                                                            
+ ⏎ thread  ␣ inspect  w write  b by the way         ? keys  

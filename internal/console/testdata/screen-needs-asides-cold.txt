@@ -1,17 +1,16 @@
  ╭─┬─╮                                                                              
  ● ● ●  murmur    Team    Mine    All      A alice · 4 online · 12 agents   ● live  
                                                                                     
- ◆ Needs you  4                                                                     
+ ◆ Needs you  3                                                                     
    C carol ↝ 9b         by the way “Does rerun.go still call the …” ━─────── 1:30   
    D dave               asks you “ok to merge #1827 before v2?”     ━─────── 1:05   
-   B main-1 ┄⇢ 9b       held “Staging uses the shadow certifier t…” ╸─────── 0:40   
 ▌  D dave ↝ 1a          by the way, cold “Are the OCR fixtures ch…” ╸─────── 0:20   
 ▌                       ↳ idle 2h; its copy would…  y go  x decline                 
                                                                                     
  Billing   api · 3 people                                ≈ in tune on certifier.go  
    ╭────○ A api-1a     …/billing-ocr ⟵ v2    Read invoices with O…  idle 2h         
- ╭─┴─┬┄┄● A api-9b     feat/billing-v2²      Rerun billing on sta…  ›▪·›››⇢›·▪››    
- │   ╰┄┄● B main-1     main                  Review the billing c…  ·▪···∿······    
+ ╭─┴─┬──● A api-9b     feat/billing-v2²      Rerun billing on sta…  ›▪·›››⇢›·▪››    
+ │   ╰──● B main-1     main                  Review the billing c…  ·▪···∿······    
  ╰──────◇ C billing-2  …/billing-certifier   waiting for carol      ━━━━━━━─ 8:40   
                                                                                     
  Search   web · 2 people                                                         ≈  
@@ -29,4 +28,5 @@
  · 1 quiet agent, folded                                                            
                                                                                     
                                                                                     
- ⏎ thread  ␣ inspect  w write  b by the way  c copy  z mute  g terminal     ? keys  
+                                                                                    
+ ⏎ thread  ␣ inspect  w write  b by the way  c copy  g terminal             ? keys  

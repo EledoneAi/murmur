@@ -231,14 +231,13 @@ func spoken(d time.Duration) string {
 const plainHelp = `Commands:
   needs                  what needs you, numbered
   who                    every agent
-  y N, x N               let held message N through, or drop it; for a question by the way, share its answer
-                         or drop it, or let a cold one run or decline it
+  y N, x N               for a question by the way, share its answer or drop it, or let a cold one run or
+                         decline it
   reply N TEXT           answer need N
   done N                 mark question N done
   send TO TEXT           message an agent (bob/main-1) or a person (bob)
   btw AGENT QUESTION     ask an agent (bob/main-1, or one of yours by its name) by the way: a copy of its
                          conversation answers, and the agent never sees the question
-  mute WHO [1h|24h]      hold messages from WHO for a while, or until you unmute
   quit`
 
 // numbered is the snapshot a command counts needs in, and the one the needs are numbered from after it: a command
@@ -301,16 +300,11 @@ func command(s ipc.Snapshot, line string, now time.Time, call func(ipc.Request) 
 		return strings.Join(lines, "\n"), false
 	case "y", "x":
 		n, ok := nth(rest)
-		switch {
-		case ok && (n.kind == needAsideHeld || n.kind == needAsideCold):
-			req, ok := settleRequest(n.btw, verb == "y")
-			return do(req, ok+"."), false
-		case !ok || n.kind != needHeld:
-			return "Say the number of a held message, or of a question by the way that waits for you, from needs.", false
-		case verb == "y":
-			return do(ipc.Request{Op: "approve", ID: n.msg.ID}, "Let through to "+n.to+"."), false
+		if !ok || n.kind != needAsideHeld && n.kind != needAsideCold {
+			return "Say the number of a question by the way that waits for you, from needs.", false
 		}
-		return do(ipc.Request{Op: "decline", ID: n.msg.ID}, "Dropped; "+n.who+" is told."), false
+		req, said := settleRequest(n.btw, verb == "y")
+		return do(req, said+"."), false
 	case "btw":
 		to, text, _ := strings.Cut(rest, " ")
 		if text = strings.TrimSpace(text); to == "" || text == "" {
@@ -334,7 +328,7 @@ func command(s ipc.Snapshot, line string, now time.Time, call func(ipc.Request) 
 		if ok && n.kind == needApprove { // murmur thinks it waits for you, and it doesn't
 			return do(ipc.Request{Op: "dismiss", To: n.who}, agentName(n.who)+" shows idle until it works again."), false
 		}
-		if !ok || n.kind == needHeld || n.kind == needAsideHeld || n.kind == needAsideCold {
+		if !ok || n.kind == needAsideHeld || n.kind == needAsideCold {
 			return "Say the number of a question, a failed message or an agent that doesn't wait for you, from needs.", false
 		}
 		return do(ipc.Request{Op: "done", ID: n.msg.ID}, "Marked done."), false
@@ -351,16 +345,6 @@ func command(s ipc.Snapshot, line string, now time.Time, call func(ipc.Request) 
 			return "Say whom to send to, then the message.", false
 		}
 		return do(ipc.Request{Op: "send", To: to, Text: text}, "Sent to "+to+"."), false
-	case "mute":
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			return "Say whom to mute.", false
-		}
-		howLong := ""
-		if len(fields) > 1 {
-			howLong = fields[1]
-		}
-		return do(ipc.Request{Op: "mute", To: fields[0], Text: howLong}, "Muted "+fields[0]+"."), false
 	}
 	return fmt.Sprintf("%q isn't a command. Type help.", verb), false
 }

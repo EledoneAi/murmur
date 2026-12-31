@@ -122,7 +122,7 @@ func TestNeeds(t *testing.T) {
 	for _, n := range b.needs {
 		got = append(got, n.key)
 	}
-	want := []string{"need:agent:alice/api-1a", "need:btw:w2", "need:msg:m6", "need:held:h1"}
+	want := []string{"need:agent:alice/api-1a", "need:btw:w2", "need:msg:m6"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("needs %v, want %v", got, want)
 	}
@@ -132,7 +132,7 @@ func TestNeeds(t *testing.T) {
 	if m.selected != want[0] {
 		t.Fatalf("n went to %q", m.selected)
 	}
-	press(m, "n", "n", "n", "n")
+	press(m, "n", "n", "n")
 	if m.selected != want[0] {
 		t.Fatalf("n doesn't go round: %q", m.selected)
 	}
@@ -170,13 +170,6 @@ func TestConstellations(t *testing.T) {
 	}
 	if billing.tune.file != "billing/certifier.go" || billing.tune.off || billing.needs != 1 {
 		t.Fatalf("billing's harmony: %+v, needs %d", billing.tune, billing.needs)
-	}
-	held := false
-	for _, l := range billing.links {
-		held = held || l.held
-	}
-	if !held {
-		t.Fatal("the held message from bob/main-1 draws no dashed link")
 	}
 	if len(b.dissonant) != 1 || b.dissonant[0].other != "dave/infra-1" || b.dissonant[0].file != "main.tf" {
 		t.Fatalf("dissonances: %+v", b.dissonant)
@@ -259,7 +252,6 @@ func TestGoldenScreens(t *testing.T) {
 		{"palette", 110, 0, nil, "", []string{":", "w", "e", "b"}},
 		{"palette-actions", 110, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", ":", "a", "p", "i", "9", "b"}},
 		{"help", 110, 0, nil, "", []string{"?"}},
-		{"mute", 110, 0, nil, "", []string{"down", "down", "down", "down", "down", "down", "down", "down", "z"}},
 		{"filter", 110, 0, nil, "", []string{"/", "w", "e", "b"}},
 		{"composer-aside", 110, 0, nil, "agent:bob/main-1", []string{"b", "S", "t", "u", "c", "k", "?"}},
 		{"thread-asides", 110, 48, asideTeam, "agent:alice/api-9b", []string{"enter"}},
@@ -291,20 +283,6 @@ func TestGoldenScreens(t *testing.T) {
 	}
 }
 
-// A held message is let through or dropped from Needs you; the daemon hears which.
-func TestHeldMessage(t *testing.T) {
-	m := demo(110, 30, dark)
-	m.screen()
-	m.selected = "need:held:h1"
-	_, cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
-	if cmd == nil {
-		t.Fatal("y does nothing on a held message")
-	}
-	if got := cmd().(doneMsg); got.err || !strings.Contains(got.text, "Let through to alice/api-9b") {
-		t.Fatalf("y: %+v", got)
-	}
-}
-
 // The m draws itself at start, a light crosses it when a message is sent, a new need glows and the receiving lamp
 // brightens; each plays once and ends on time. Without motion, the still versions say the same.
 func TestMotion(t *testing.T) {
@@ -323,9 +301,9 @@ func TestMotion(t *testing.T) {
 
 	next := demoSnapshot(demoNow)
 	next.Msgs = append(next.Msgs, protocol.Msg{ID: "new", From: "carol/billing-2", To: "alice/api-9b", Text: "pushed", At: now.UnixMilli()})
-	next.Asks = append(next.Asks, protocol.Msg{ID: "h2", From: "bob/main-1", To: "alice/api-1a", Text: "rebase?", At: now.UnixMilli()})
+	next.Msgs = append(next.Msgs, protocol.Msg{ID: "q2", From: "bob", To: "alice", Text: "rebase?", At: now.UnixMilli()})
 	m.Update(snapMsg(next))
-	if m.progress(animLight, "") < 0 || m.progress(animBold, "alice/api-9b") < 0 || m.progress(animGlow, "need:held:h2") < 0 {
+	if m.progress(animLight, "") < 0 || m.progress(animBold, "alice/api-9b") < 0 || m.progress(animGlow, "need:msg:q2") < 0 {
 		t.Fatalf("a message and a new need played nothing: %+v", m.anims)
 	}
 
@@ -333,7 +311,7 @@ func TestMotion(t *testing.T) {
 	m.clock = func() time.Time { return now }
 	m.have = true
 	m.Update(snapMsg(next))
-	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "new held “rebase?”") {
+	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "new asks you “rebase?”") {
 		t.Fatal("without motion, a new need isn't marked new")
 	}
 }
@@ -390,7 +368,7 @@ func TestLargeTeam(t *testing.T) {
 func TestPlain(t *testing.T) {
 	s := demoSnapshot(demoNow)
 	text := strings.Join(summary(s, demoNow), "\n")
-	for _, want := range []string{"murmur, as alice. Connected. 4 people online, 12 agents.", "4 things need you:",
+	for _, want := range []string{"murmur, as alice. Connected. 4 people online, 12 agents.", "3 things need you:",
 		"1. alice/api-1a needs you: approve running go test ./ocr/..., waiting 3 minutes.",
 		"alice/api-9b is working, in acme/api on feat/billing-v2: Rerun billing on staging.",
 		"Out of tune: alice/infra-3 and dave/infra-1 both change main.tf and never talked."} {
@@ -409,10 +387,10 @@ func TestPlain(t *testing.T) {
 	}
 	var asked ipc.Request
 	fake := func(r ipc.Request) (ipc.Reply, error) { asked = r; return ipc.Reply{OK: true}, nil }
-	if reply, _ := command(s, "y 4", demoNow, fake); reply != "Let through to alice/api-9b." || asked.Op != "approve" || asked.ID != "h1" {
-		t.Fatalf("y 4: %q, asked %+v", reply, asked)
+	if reply, _ := command(s, "done 3", demoNow, fake); reply != "Marked done." || asked.Op != "done" || asked.ID != "m6" {
+		t.Fatalf("done 3: %q, asked %+v", reply, asked)
 	}
-	if reply, _ := command(s, "y 1", demoNow, fake); !strings.Contains(reply, "held message") {
+	if reply, _ := command(s, "y 1", demoNow, fake); !strings.Contains(reply, "question by the way") {
 		t.Fatalf("y on an approval: %q", reply)
 	}
 	if _, quit := command(s, "quit", demoNow, fake); !quit {
@@ -596,7 +574,7 @@ func TestHeaderShowsYou(t *testing.T) {
 	}
 	m.w = 60 // one row: your initial before the lamp
 	head = m.header(m.board())
-	if got := ansi.Strip(head[0]); len(head) != 1 || !strings.HasSuffix(got, "◆ 4   A ● live ") || !strings.Contains(head[0], m.st.person(6).Render("A")) {
+	if got := ansi.Strip(head[0]); len(head) != 1 || !strings.HasSuffix(got, "◆ 3   A ● live ") || !strings.Contains(head[0], m.st.person(6).Render("A")) {
 		t.Fatalf("the narrow header says %q", got)
 	}
 	m = demo(110, 30, dark) // alone on the hub
@@ -616,7 +594,7 @@ func TestHeaderShowsYou(t *testing.T) {
 }
 
 // The footer explains only the keys the screen doesn't show: never a scope tab's, nor n beside Needs you, nor i
-// beside a dissonance, nor the inspector's actions, nor a held message's y and x.
+// beside a dissonance, nor the inspector's actions.
 func TestFooterLeavesOutShownKeys(t *testing.T) {
 	check := func(m *model, where string) string {
 		t.Helper()
@@ -653,18 +631,13 @@ func TestFooterLeavesOutShownKeys(t *testing.T) {
 	m := demo(110, 30, dark)
 	m.screen()
 	m.selected = "agent:alice/api-9b"
-	if got := check(m, "api-9b"); !strings.HasPrefix(got, " ⏎ thread  ␣ inspect  w write  b by the way  c copy  z mute  g terminal  o open #1822 ") ||
+	if got := check(m, "api-9b"); !strings.HasPrefix(got, " ⏎ thread  ␣ inspect  w write  b by the way  c copy  g terminal  o open #1822 ") ||
 		!strings.HasSuffix(got, "? keys  ") {
 		t.Fatalf("on api-9b, the footer says %q", got)
 	}
 	m.selected = "agent:carol/billing-2"
 	if got := check(m, "billing-2"); !strings.HasPrefix(got, " N nudge carol  ⏎ thread") {
 		t.Fatalf("on carol's waiting agent, the footer says %q", got)
-	}
-	m.selected = "need:held:h1"
-	press(m, "enter")
-	if got := check(m, "a thread with a held message"); !strings.HasPrefix(got, " w write  b by the way  ⇥ recipient") {
-		t.Fatalf("in a thread with a held message in view, the footer says %q", got)
 	}
 }
 

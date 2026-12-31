@@ -24,7 +24,7 @@ type glyphs struct {
 	h, hDash, v, vDash                       string // links
 	tl, bl, tee, bottomTee, cross, leftTee   string
 	logoLine, logoOff, sel, ellipsis, arrow  string
-	sendArrow, heldArrow                     string
+	sendArrow                                string
 	aside, answer                            string // a question by the way, and its answer
 }
 
@@ -35,7 +35,7 @@ var unicodeGlyphs = glyphs{
 	inTune: "≈", outOfTune: "×", delivered: "✓", failed: "×",
 	second: "²", stacked: "⟵", detached: "∅", folder: "⌂", also: "⊕",
 	h: "─", hDash: "┄", v: "│", vDash: "┆", tl: "╭", bl: "╰", tee: "┬", bottomTee: "┴", cross: "┼", leftTee: "├",
-	logoLine: "╭─┬─╮", logoOff: "╭┄┬┄╮", sel: "▌", ellipsis: "…", arrow: "─▸", sendArrow: "─▸", heldArrow: "┄⇢",
+	logoLine: "╭─┬─╮", logoOff: "╭┄┬┄╮", sel: "▌", ellipsis: "…", arrow: "─▸", sendArrow: "─▸",
 	aside: "↝", answer: "↳",
 }
 
@@ -46,7 +46,7 @@ var asciiGlyphs = glyphs{
 	inTune: "~", outOfTune: "x", delivered: "ok", failed: "x",
 	second: "'", stacked: "<-", detached: "@", folder: "~", also: "+",
 	h: "-", hDash: ".", v: "|", vDash: ":", tl: ",", bl: "`", tee: "+", bottomTee: "+", cross: "+", leftTee: "+",
-	logoLine: ",-+-.", logoOff: ",.+..", sel: ">", ellipsis: "~", arrow: "->", sendArrow: "->", heldArrow: "..>",
+	logoLine: ",-+-.", logoOff: ",.+..", sel: ">", ellipsis: "~", arrow: "->", sendArrow: "->",
 	aside: "~>", answer: "`-",
 }
 

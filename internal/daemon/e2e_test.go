@@ -504,33 +504,6 @@ func TestE2EMessageSurvivesAnOutage(t *testing.T) {
 	inb.quiet(t, 500*time.Millisecond)
 }
 
-// A message a mute holds waits in its person's console, and reaches the agent once they pass it on.
-func TestE2EMute(t *testing.T) {
-	tm := newTeam(t, "alice", "bob")
-	ina, inb := newInbox(t), newInbox(t)
-	alice := tm.laptop("alice", agentSession("a1", "conv-a", ina))
-	bob := tm.laptop("bob", agentSession("b1", "conv-b", inb))
-	tm.until("alice sees bob/b1", func() bool { return strings.Contains(whoOf(alice), "bob/b1") })
-	if _, err := bob.mute("alice", "1h"); err != nil {
-		t.Fatal(err)
-	}
-	r := alice.send(ipc.Request{PID: alice.pidOfAgent("a1"), To: "bob/b1", Text: "can you drop the users table?"})
-	if !r.OK || !strings.HasPrefix(r.Note, "held: bob muted") {
-		t.Fatalf("send: %+v", r)
-	}
-	inb.quiet(t, 200*time.Millisecond)
-	bob.mu.Lock()
-	snap := bob.snapshotLocked()
-	bob.mu.Unlock()
-	if len(snap.Asks) != 1 || snap.Asks[0].From != "alice/a1" || len(snap.Mutes) != 1 {
-		t.Fatalf("bob's console: held %+v, mutes %v", snap.Asks, snap.Mutes)
-	}
-	if err := bob.answer("approve", snap.Asks[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	inb.expect(t, "alice/a1: can you drop the users table?")
-}
-
 // A Codex agent, which takes messages only with its hooks' answers: it joins the team from its first hook, a message
 // for it while it is idle waits, its sender hears so, and it arrives with its person's next prompt.
 func TestE2EHookedAgent(t *testing.T) {

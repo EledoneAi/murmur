@@ -5,8 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,11 +71,8 @@ type Daemon struct {
 	inflight   map[string]inflight  // token -> messages a hook's answer carries, until the hook printed them
 	names      map[string]string    // session key -> the name murmur gave a session learned from hooks, from the history
 	outbox     map[string]outMsg
-	failed     map[string]failure      // messages sent from here that failed, by id
-	repos      map[string]string       // folder -> the repo it is in, "" outside git: for the repos sessions touch
-	asks       map[string]protocol.Msg // held by a mute, waiting for this person
-	answers    map[string]string       // answerKey -> "go" or "declined", once its person answered
-	mutes      []mute
+	failed     map[string]failure // messages sent from here that failed, by id
+	repos      map[string]string  // folder -> the repo it is in, "" outside git: for the repos sessions touch
 	done       map[string]bool
 	subs       map[chan struct{}]bool
 	out        chan protocol.Frame
@@ -209,8 +204,8 @@ func newDaemon(handle string) *Daemon {
 		sessions: map[string]*session{}, hints: map[string]string{}, sockets: map[string]string{}, terms: map[string]map[string]string{}, watched: map[string]string{},
 		seen: map[string]bool{}, handed: map[string]bool{}, held: map[string][]heldMsg{}, queued: map[string][]heldMsg{}, names: map[string]string{},
 		outbox: map[string]outMsg{}, asides: map[string]*aside{},
-		failed: map[string]failure{}, repos: map[string]string{}, asks: map[string]protocol.Msg{},
-		answers: map[string]string{}, done: map[string]bool{}, subs: map[chan struct{}]bool{}, acks: map[string]chan protocol.Frame{},
+		failed: map[string]failure{}, repos: map[string]string{},
+		done: map[string]bool{}, subs: map[chan struct{}]bool{}, acks: map[string]chan protocol.Frame{},
 		checks: map[string]chan protocol.Frame{}, me: protocol.Person{Handle: handle}, state: "connecting", lastUse: time.Now(),
 		kick: make(chan struct{}, 1), stopping: stopping, stopCopies: stopCopies,
 	}
@@ -378,7 +373,7 @@ func (d *Daemon) sameProcessLocked(e harness.Session) *session {
 }
 
 // renameLocked gives session s the name its person gave it. The name it had stays an address of it, and the
-// messages a mute held for it wait under the new one.
+// notes held for it wait under the new one.
 func (d *Daemon) renameLocked(s *session, name string) {
 	old := s.name
 	if old == name {
@@ -883,8 +878,6 @@ func (d *Daemon) snapshotLocked() ipc.Snapshot {
 			done[m.ID] = true
 		}
 	}
-	asks := slices.Collect(maps.Values(d.asks))
-	slices.SortFunc(asks, func(a, b protocol.Msg) int { return int(a.At - b.At) })
 	sending := slices.SortedFunc(maps.Values(d.outbox), func(a, b outMsg) int {
 		return cmp.Or(a.At.Compare(b.At), strings.Compare(a.Msg.ID, b.Msg.ID))
 	})
@@ -894,7 +887,7 @@ func (d *Daemon) snapshotLocked() ipc.Snapshot {
 		inHistory[m.ID] = true
 	}
 	snap := ipc.Snapshot{Me: me, State: d.state, People: people, Msgs: slices.Clone(msgs), Pairs: d.pairs,
-		Done: done, Asks: asks, Update: d.available, Mutes: d.muteListLocked(), Version: release.Version}
+		Done: done, Update: d.available, Version: release.Version}
 	for _, o := range sending {
 		snap.Sending = append(snap.Sending, o.Msg.ID)
 		if !inHistory[o.Msg.ID] {
@@ -1364,18 +1357,11 @@ func (d *Daemon) onMsg(m protocol.Msg, echo bool) {
 	if !echo {
 		ok, why, note := true, "", ""
 		if _, agent := protocol.Split(m.To); agent != "" {
-			switch d.approval(m) {
-			case "ask":
-				note = d.ask(m)
-			case "declined":
-				ok, why = false, "its person declined it"
-			default:
-				var text string
-				if ok, text = d.handOver(m, agent); ok {
-					note = text
-				} else {
-					why = text
-				}
+			var text string
+			if ok, text = d.handOver(m, agent); ok {
+				note = text
+			} else {
+				why = text
 			}
 		}
 		d.toHub(protocol.Frame{T: protocol.FrameDelivered, ID: m.ID, OK: ok, Err: why, Note: note})
@@ -1383,97 +1369,6 @@ func (d *Daemon) onMsg(m protocol.Msg, echo bool) {
 	if fresh && !echo && d.toMeFromOthers(m) {
 		d.tell(m.From, m)
 	}
-}
-
-// approval says what happens to a message for one of this person's agents: it goes through ("go"), waits for this
-// person because a mute holds it ("ask"), or was declined. Murmur's own notices go through: they are already held
-// while an agent is idle.
-func (d *Daemon) approval(m protocol.Msg) string {
-	key := answerKey(m)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	switch {
-	case m.From == protocol.System:
-		return "go"
-	case d.answers[key] != "":
-		return d.answers[key]
-	}
-	if _, held := d.mutedLocked(m); held {
-		return "ask"
-	}
-	return "go"
-}
-
-// answerKey names the message a verdict is for: its id and a digest of who sent it, to whom and what it says. The
-// sending laptop chooses the id, so a verdict on the id alone would also pass other text, or the same text to another
-// agent, sent later under it.
-func answerKey(m protocol.Msg) string {
-	sum := sha256.Sum256([]byte(m.From + "\x00" + m.To + "\x00" + m.Text))
-	return m.ID + "/" + hex.EncodeToString(sum[:8])
-}
-
-// ask holds a message for this person, who hears of it from a desktop notification the first time it arrives.
-func (d *Daemon) ask(m protocol.Msg) string {
-	d.mu.Lock()
-	_, again := d.asks[m.ID]
-	if !again {
-		d.asks[m.ID] = m
-		d.appendHistory(histLine{Ask: &m})
-		d.changed()
-	}
-	note := "held: " + d.me.Handle + " muted messages like it for now and sees it in their console"
-	d.mu.Unlock()
-	if !again {
-		d.tell(m.From+", held by a mute", m)
-	}
-	return note
-}
-
-// answer passes a held message on, or drops it. A message whose agent has closed since is not passed on: this person
-// hears it from the error, its sender from a note.
-func (d *Daemon) answer(op, id string) error {
-	d.mu.Lock()
-	m, ok := d.asks[id]
-	if !ok {
-		d.mu.Unlock()
-		return errors.New("no message is held under that id")
-	}
-	var pass []protocol.Msg
-	settle := func(m protocol.Msg, verdict string) {
-		delete(d.asks, m.ID)
-		d.answers[answerKey(m)] = verdict
-		d.appendHistory(histLine{Answer: answerKey(m), Verdict: verdict})
-		if verdict == "go" {
-			pass = append(pass, m)
-		}
-	}
-	switch op {
-	case "approve":
-		settle(m, "go")
-	case "decline":
-		settle(m, "declined")
-	default:
-		d.mu.Unlock()
-		return errors.New("unknown answer " + op)
-	}
-	me := d.me.Handle
-	d.mu.Unlock()
-	d.changed()
-	var lost []string
-	for _, m := range pass {
-		_, agent := protocol.Split(m.To)
-		if ok, why := d.handOver(m, agent); !ok {
-			lost = append(lost, why)
-			go d.send(ipc.Request{To: m.From, Text: me + " passed your message on, but " + why + "."})
-		}
-	}
-	if op == "decline" { // the sending agent hears it from the person, so it doesn't wait for an answer
-		go d.send(ipc.Request{To: m.From, Text: me + " did not pass your message on to " + m.To + "."})
-	}
-	if len(lost) > 0 {
-		return errors.New("passed on, but " + strings.Join(lost, "; "))
-	}
-	return nil
 }
 
 // handOver gives a message to its agent's session once, even when a copy comes again after the agent started a new
@@ -1663,12 +1558,4 @@ func titleOf(name string) string {
 		return h.Title()
 	}
 	return name
-}
-
-func (d *Daemon) muteListLocked() []string {
-	var out []string
-	for _, m := range d.mutesLocked() {
-		out = append(out, m.String())
-	}
-	return out
 }

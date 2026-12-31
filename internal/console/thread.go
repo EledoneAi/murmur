@@ -16,7 +16,7 @@ import (
 
 // A thread is one conversation in order: a constellation's, or the one with an agent or a person. Agents' words are
 // set in italics, the voice of the collective; people's are upright. Each message says whether it is sending,
-// delivered or failed, and a message a mute holds sits in place with its keys. Questions asked by the way of its
+// delivered or failed. Questions asked by the way of its
 // agents, and by them, sit among the messages, set apart (see aside.go). The composer at the bottom knows whether its recipient is
 // busy or waiting, and says when it will read the message; asking by the way, it says how the answer comes.
 
@@ -100,9 +100,9 @@ func (m *model) resizeInput() {
 	m.thread.input.SetHeight(min(lines, 4))
 }
 
-// threadMsgs are the messages of the thread, oldest first, with the ones a mute holds. An answer by the way delivered
-// as a message is the aside's, shown once.
-func (m *model) threadMsgs() (msgs []protocol.Msg, held map[string]bool) {
+// threadMsgs are the messages of the thread, oldest first. An answer by the way delivered as a message is the
+// aside's, shown once.
+func (m *model) threadMsgs() (msgs []protocol.Msg) {
 	t, me, delivered := m.thread, m.snap.Me.Handle, m.board().delivered
 	in := func(addr string) bool {
 		return t.members[addr] || addr == me || protocol.PersonOf(addr) == me && !strings.Contains(addr, "/")
@@ -116,19 +116,13 @@ func (m *model) threadMsgs() (msgs []protocol.Msg, held map[string]bool) {
 		}
 		return (t.members[x.From] || t.members[x.To]) && in(x.From) && in(x.To)
 	}
-	held = map[string]bool{}
 	for _, x := range append(slices.Clone(m.snap.Msgs), m.snap.Outbox...) {
 		if belongs(x) {
 			msgs = append(msgs, x)
 		}
 	}
-	for _, x := range m.snap.Asks {
-		if belongs(x) {
-			msgs, held[x.ID] = append(msgs, x), true
-		}
-	}
 	slices.SortStableFunc(msgs, func(a, b protocol.Msg) int { return int(a.At - b.At) })
-	return msgs, held
+	return msgs
 }
 
 // who is an address as a thread shows it: the person's initial in their colour, then the agent's or the person's
@@ -149,9 +143,8 @@ func (m *model) who(b *board, addr string, name ink) string {
 // composer. It notes which lines of the aside y would settle you have had on screen.
 func (m *model) threadScreen(b *board, room int) []line {
 	st, g, t := m.st, m.g, m.thread
-	msgs, held := m.threadMsgs()
-	asides := m.threadAsides()
-	target, targetMsg := m.waiting(msgs, held, asides)
+	msgs, asides := m.threadMsgs(), m.threadAsides()
+	target := m.waiting(asides)
 	who := func(addr string) string { return m.who(b, addr, st.name) }
 	textW := max(20, m.w-14)
 	lines := func(x protocol.Msg) []line { // a message as the thread shows it
@@ -161,8 +154,6 @@ func (m *model) threadScreen(b *board, room int) []line {
 		arrow := st.dim.Render(g.sendArrow)
 		status := st.fg.Render(g.delivered)
 		switch {
-		case held[x.ID]:
-			arrow, status = st.teal.Render(g.heldArrow), st.teal.Render("held for you")
 		case slices.Contains(m.snap.Sending, x.ID):
 			status = st.dim.Italic(true).Render("sending…")
 		case m.snap.Failed[x.ID] != "":
@@ -182,9 +173,6 @@ func (m *model) threadScreen(b *board, room int) []line {
 		}
 		for _, l := range strings.Split(wrap(x.Text, textW), "\n") {
 			add("          " + voice.Render(l))
-		}
-		if targetMsg != nil && x.ID == targetMsg.ID {
-			out = append(out, line{text: pad("          "+st.keyWord("y", "let through")+"   "+st.keyWord("x", "drop"), m.w), hot: []string{"y", "x"}})
 		}
 		add("")
 		return out
@@ -249,22 +237,12 @@ func (m *model) threadScreen(b *board, room int) []line {
 }
 
 // waiting is what y and x settle in the thread: the aside it was opened on from Needs you while that waits, else the
-// newest of what waits for you, a held message or an aside. Only its lines carry the keys.
-func (m *model) waiting(msgs []protocol.Msg, held map[string]bool, asides []ipc.Aside) (*ipc.Aside, *protocol.Msg) {
+// newest that waits for you, or nil. Only its lines carry the keys.
+func (m *model) waiting(asides []ipc.Aside) *ipc.Aside {
 	if i := slices.IndexFunc(asides, func(a ipc.Aside) bool { return a.ID == m.thread.focus && waits(a) }); i >= 0 {
-		return &asides[i], nil
+		return &asides[i]
 	}
-	var msg *protocol.Msg
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if held[msgs[i].ID] {
-			msg = &msgs[i]
-			break
-		}
-	}
-	if a := lastWaiting(asides); a != nil && (msg == nil || a.At >= msg.At) {
-		return a, nil
-	}
-	return nil, msg
+	return lastWaiting(asides)
 }
 
 // scrollTo is the thread's scroll that shows aside id, with below lines under it and tall of its own: where it is,
@@ -373,10 +351,9 @@ func (m *model) threadKey(b *board, k tea.KeyPressMsg) tea.Cmd {
 		m.resizeInput()
 		return cmd
 	}
-	msgs, held := m.threadMsgs()
-	// y and x settle what waits for you: the aside the thread was opened on, else the newest of what waits, a held
-	// message or an aside. y shares an answer only once all of it has been on screen: until then, it scrolls to it.
-	a, heldMsg := m.waiting(msgs, held, m.threadAsides())
+	// y and x settle what waits for you: the aside the thread was opened on, else the newest that waits. y shares an
+	// answer only once all of it has been on screen: until then, it scrolls to it.
+	a := m.waiting(m.threadAsides())
 	if a != nil && (k.String() == "y" || k.String() == "x") {
 		if k.String() == "y" && a.State == ipc.AsideHeld && !m.read[a.ID] {
 			t.focus, t.jump = a.ID, true
@@ -400,16 +377,9 @@ func (m *model) threadKey(b *board, k tea.KeyPressMsg) tea.Cmd {
 		t.scroll++
 	case "down", "j", "pgdown":
 		t.scroll = max(0, t.scroll-1)
-	case "y":
-		if heldMsg != nil {
-			return m.do(ipc.Request{Op: "approve", ID: heldMsg.ID}, "Let through to "+heldMsg.To)
-		}
 	case "x":
-		if heldMsg != nil {
-			return m.do(ipc.Request{Op: "decline", ID: heldMsg.ID}, "Dropped; "+heldMsg.From+" is told")
-		}
 		var ids []string // mark the conversation done: it leaves Needs you until someone writes again
-		for _, x := range msgs {
+		for _, x := range m.threadMsgs() {
 			ids = append(ids, x.ID)
 		}
 		m.thread = nil

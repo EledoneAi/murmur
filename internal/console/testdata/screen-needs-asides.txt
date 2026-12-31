@@ -1,17 +1,16 @@
  ╭─┬─╮                                                                                                        
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live  
                                                                                                               
- ◆ Needs you  4                                                                                               
+ ◆ Needs you  3                                                                                               
 ▌  C carol ↝ 9b         by the way “Does rerun.go still call the old certifier?”              ━─────── 1:30   
 ▌                       ↳ “Yes, once: billing/rerun.go:88 calls Rerun() thr…”  y read  x drop                 
    D dave               asks you “ok to merge #1827 before v2?”                               ━─────── 1:05   
-   B main-1 ┄⇢ 9b       held “Staging uses the shadow certifier too; keep the alias until F…” ╸─────── 0:40   
    D dave ↝ 1a          by the way, cold “Are the OCR fixtures checked in?”                   ╸─────── 0:20   
                                                                                                               
  Billing   api · 3 people                                                          ≈ in tune on certifier.go  
    ╭────○ A api-1a     feat/billing-ocr ⟵ v2   Read invoices with OCR                         idle 2h         
- ╭─┴─┬┄┄● A api-9b     feat/billing-v2²        Rerun billing on staging                       ›▪·›››⇢›·▪››    
- │   ╰┄┄● B main-1     main                    Review the billing config                      ·▪···∿······    
+ ╭─┴─┬──● A api-9b     feat/billing-v2²        Rerun billing on staging                       ›▪·›››⇢›·▪››    
+ │   ╰──● B main-1     main                    Review the billing config                      ·▪···∿······    
  ╰──────◇ C billing-2  feat/billing-certifier  waiting for carol                              ━━━━━━━─ 8:40   
                                                                                                               
  Search   web · 2 people                                                                                   ≈  
@@ -29,4 +28,5 @@
  · 1 quiet agent, folded                                                                                      
                                                                                                               
                                                                                                               
- ⏎ thread  ␣ inspect  w write  b by the way  c copy  z mute  g terminal  o open #1822                 ? keys  
+                                                                                                              
+ ⏎ thread  ␣ inspect  w write  b by the way  c copy  g terminal  o open #1822                         ? keys  

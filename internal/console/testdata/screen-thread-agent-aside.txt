@@ -35,10 +35,10 @@
           Which config keys does the rerun read? I'm checking each has a default.                             
         ↳ billing.rerun.enabled, billing.retry_limit and billing.certifier; only retry_limit has no           
           default.                                                                                            
+          y share   x drop                                                                                    
                                                                                                               
- 14:31  B main-1 ┄⇢ A api-9b                                                                    held for you  
+ 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
           Staging uses the shadow certifier too; keep the alias until Friday.                                 
-          y let through   x drop                                                                              
                                                                                                               
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 
  to A api-9b  write to send                                                                                   

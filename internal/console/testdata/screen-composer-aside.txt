@@ -15,14 +15,14 @@
                                                                                                               
                                                                                                               
                                                                                                               
+                                                                                                              
  14:26  A alice ↝ B main-1  by the way                                                    41k tokens read  ✓  
           What's left in the billing config review?                                                           
         ↳ Two things: the shadow flag still defaults to on, and nothing reads the retry limit. I'm            
           checking certifier.go next.                                                                         
                                                                                                               
- 14:31  B main-1 ┄⇢ A api-9b                                                                    held for you  
+ 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
           Staging uses the shadow certifier too; keep the alias until Friday.                                 
-          y let through   x drop                                                                              
                                                                                                               
  ↝ by the way: main-1 won't see this ──────────────────────────────────────────────────────────────────────── 
  ask B main-1  Stuck?                                                                            ⇧⏎ new line  

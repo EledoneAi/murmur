@@ -120,11 +120,8 @@ func demoSnapshot(now time.Time) ipc.Snapshot {
 			msg("m4", "alice/web-4c", "carol/web-2", "The filters need a total count. Can the endpoint return it?", 20*time.Minute),
 			msg("m5", "carol/web-2", "alice/web-4c", "Yes: total comes back with every page from now on.", 14*time.Minute),
 			msg("m6", "dave", "alice", "ok to merge #1827 before v2?", time.Minute+5*time.Second),
+			msg("m7", "bob/main-1", "alice/api-9b", "Staging uses the shadow certifier too; keep the alias until Friday.", 40*time.Second),
 		},
-		Asks: []protocol.Msg{
-			msg("h1", "bob/main-1", "alice/api-9b", "Staging uses the shadow certifier too; keep the alias until Friday.", 40*time.Second),
-		},
-		Mutes: []string{"person bob until Fri 18:00"},
 		// carol's web-2 asked alice's web-4c something by the way, with murmur's btw tool, and alice shared the answer;
 		// alice asked bob's reviewer, and has its answer; carol asked alice's api-9b, whose answer waits for alice to
 		// share it. alice's notes runs in Codex, which can't copy a conversation, and so does carol's web-2, which can

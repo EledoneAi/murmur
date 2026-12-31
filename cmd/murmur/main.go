@@ -8,7 +8,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/EledoneAi/murmur/v2/internal/config"
 	"github.com/EledoneAi/murmur/v2/internal/console"
@@ -41,19 +40,13 @@ const usage = `murmur: your team's coding agents, in one console.
                         how teammates' questions to your agents are answered: each answer waits for you to share
                         it, answers go on their own (but for an agent idle over an hour), every answer goes on
                         its own, or teammates can't ask
-  murmur mute WHO [30m|2h|tomorrow]
-                        hold messages for your agents from a person (bob), an agent (bob/main-1), repo:acme/api,
-                        branch:feat/x or group:bob/main-1 (that agent and those it talks with); held ones wait in
-                        the console
-  murmur unmute WHO     let them through again
-  murmur mutes          list what you muted
   murmur status         show whether the daemon is connected (--json: everything the console knows)
   murmur doctor         check the setup and say what to fix
   murmur update         update to your team's version now (--check only says whether there is one)
   murmur updates [team|ask|off]
                         how this laptop updates: as the team's admins chose, only when you run update, or never
   murmur notifications [on|off]
-                        desktop notifications when someone messages you or a mute holds a message for your agents
+                        desktop notifications when someone messages you
   murmur retitles [on|off]
                         a new title for an agent's conversation once its focus moves on, from a copy of it, at
                         your cost
@@ -61,12 +54,11 @@ const usage = `murmur: your team's coding agents, in one console.
   murmur uninstall      undo join and sign this laptop out (asks first; --yes skips the question)
 `
 
-// options lists what each command accepts. send, btw, hook, tool, mute and unmute take free text, so they are not
-// checked.
+// options lists what each command accepts. send, btw, hook and tool take free text, so they are not checked.
 var options = map[string][]string{
 	"": nil, "--plain": nil, "demo": nil, "watch": nil, "join": {"--relogin", "--no-browser"}, "solo": nil, "uninstall": {"--yes", "-y"}, "daemon": nil, "mcp": harnesses(),
 	"who": nil, "status": {"--json"}, "doctor": nil, "version": nil, "--version": nil, "update": {"--check", "--auto"},
-	"updates": {"team", "ask", "off"}, "notifications": {"on", "off"}, "retitles": {"on", "off"}, "mutes": nil, "btw-answers": {"approve", "auto", "all", "off"},
+	"updates": {"team", "ask", "off"}, "notifications": {"on", "off"}, "retitles": {"on", "off"}, "btw-answers": {"approve", "auto", "all", "off"},
 }
 
 // harnesses are the names of the coding tools murmur connects: the MCP server is started for one of them.
@@ -206,37 +198,6 @@ func main() {
 		if !setup.Doctor() {
 			os.Exit(1)
 		}
-	case "mute", "unmute":
-		if cmd == "unmute" && len(args) != 2 { // an unmute lifts the mute now: it takes no duration
-			err = errors.New("usage: murmur unmute WHO")
-			break
-		}
-		if len(args) < 2 || len(args) > 3 {
-			err = errors.New("usage: murmur mute WHO [30m|2h|tomorrow]")
-			break
-		}
-		var r ipc.Reply
-		req := ipc.Request{Op: cmd, To: args[1]}
-		if len(args) == 3 {
-			req.Text = args[2]
-		}
-		if err = ipc.Call(req, &r, 5*time.Second); err == nil {
-			if !r.OK {
-				err = errors.New(r.Err)
-			} else {
-				fmt.Println(strings.ToUpper(r.Text[:1]) + r.Text[1:] + ".")
-			}
-		}
-	case "mutes":
-		var snap ipc.Snapshot
-		if err = ipc.Call(ipc.Request{Op: "snapshot"}, &snap, 5*time.Second); err == nil {
-			if len(snap.Mutes) == 0 {
-				fmt.Println("Nothing muted.")
-			}
-			for _, m := range snap.Mutes {
-				fmt.Println(m)
-			}
-		}
 	case "update":
 		err = runUpdate(slices.Contains(args, "--check"), slices.Contains(args, "--auto"))
 	case "updates":
@@ -338,7 +299,7 @@ func setNotifications(args []string) error {
 	if cfg.Notifications == "off" {
 		fmt.Println("This laptop shows no desktop notifications. Messages wait in the console (murmur).")
 	} else {
-		fmt.Println("This laptop shows a desktop notification when someone messages you, and when a mute holds a message for your agents.")
+		fmt.Println("This laptop shows a desktop notification when someone messages you.")
 	}
 	return nil
 }

@@ -19,10 +19,10 @@
  14:30  C carol ↝ A api-9b  by the way                                  53k tokens read  answer held for you  
           Does rerun.go still call the old certifier?                                                         
         ↳ Yes, once: billing/rerun.go:88 calls Rerun() through the alias. It stays until #1831 merges.        
+          y share   x drop                                                                                    
                                                                                                               
- 14:31  B main-1 ┄⇢ A api-9b                                                                    held for you  
+ 14:31  B main-1 ─▸ A api-9b                                                                               ✓  
           Staging uses the shadow certifier too; keep the alias until Friday.                                 
-          y let through   x drop                                                                              
                                                                                                               
  ──────────────────────────────────────────────────────────────────────────────────────────────────────────── 
  to B main-1  write to send                                                                                   

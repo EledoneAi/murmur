@@ -1,13 +1,12 @@
  ╭─┬─╮                                                                                                        
  ● ● ●  murmur    Team    Mine    All                                A alice · 4 online · 12 agents   ● live  
                                                                                                               
- ◆ Needs you  6                                                                                               
+ ◆ Needs you  5                                                                                               
    A api-1a             approve running go test ./ocr/...                                     ━━╸───── 3:12   
    C carol ↝ 9b         by the way “Does rerun.go still call the old certifier?”              ━─────── 1:30   
    D dave               asks you “ok to merge #1827 before v2?”                               ━─────── 1:05   
 ▌  B main-1 ↝ 9b        by the way “Which config keys does the rerun read? I'm checking eac…” ╸─────── 0:50   
 ▌                       ↳ “billing.rerun.enabled, billing.retry_limit and b…”  y read  x drop                 
-   B main-1 ┄⇢ 9b       held “Staging uses the shadow certifier too; keep the alias until F…” ╸─────── 0:40   
    D ingest-1 ↝ 2       by the way, cold “Does the API guide document the rerun queue's end…” ──────── 0:15   
                                                                                                               
  Billing   api · 3 people                                                          ≈ in tune on certifier.go  
@@ -27,6 +26,7 @@
  Not in touch                                                                                × 1 out of tune  
         ● A infra-3    chore/tf-providers      Upgrade the Terraform providers                ··▪›··▪››··›    
         ● A notes      ⌂ notes                 Draft the weekly plan                          ···▪··▪∿···▪    
+        ○ A api-2f     feat/billing-v2         Billing fixtures for the rerun                 idle 40m        
                                                                                                               
                                                                                                               
- ⏎ thread  ␣ inspect  w write  b by the way  c copy  z mute  g terminal  o open #1822                 ? keys  
+ ⏎ thread  ␣ inspect  w write  b by the way  c copy  g terminal  o open #1822                         ? keys  

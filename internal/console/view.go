@@ -456,8 +456,6 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 		who = agent
 	}
 	switch n.kind {
-	case needHeld:
-		who += " " + g.heldArrow + " " + shortName(agentName(n.to))
 	case needAsideHeld, needAsideCold: // who asked which of your agents
 		who += " " + g.aside + " " + shortName(agentName(n.to))
 	}
@@ -472,8 +470,6 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 		text = st.teal.Render(fit(n.text, room, g))
 	case needQuestion:
 		text = quote("asks you ", st.dim.Render)
-	case needHeld:
-		text = quote("held ", st.dim.Render)
 	case needFailed:
 		text = quote("not delivered ", st.thorn.Render)
 	case needAsideHeld:
@@ -484,7 +480,7 @@ func (m *model) needLine(b *board, lay layout, n need) string {
 	waited := m.now().Sub(n.since)
 	right := st.fuse(g, waited, true, 8) + " " + st.dim.Render(clock(waited))
 	if m.w < 64 {
-		text = st.teal.Render([...]string{"approve", "asks", "held", "failed", "answer", "cold"}[n.kind])
+		text = st.teal.Render([...]string{"approve", "asks", "failed", "answer", "cold"}[n.kind])
 	}
 	if !m.motion && m.progress(animGlow, n.key) >= 0 {
 		text = st.tealBold.Render("new ") + text

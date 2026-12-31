@@ -245,7 +245,7 @@ func CleanTopic(t string) string {
 }
 
 // TouchWindow is how long after their latest message two agents stay in touch, when neither said it was its last:
-// one constellation on the board, one group to mute. It catches the agents that stop without saying so; nearly every
+// one constellation on the board. It catches the agents that stop without saying so; nearly every
 // reply comes within half an hour, and an exchange that resumes later brings them together again.
 const TouchWindow = time.Hour
 

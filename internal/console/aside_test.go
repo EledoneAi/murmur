@@ -402,10 +402,10 @@ func TestAsideNeeds(t *testing.T) {
 	for _, n := range m.board().needs {
 		keys = append(keys, n.key)
 	}
-	if want := "need:btw:w2 need:msg:m6 need:held:h1 need:btw:w6"; strings.Join(keys, " ") != want {
+	if want := "need:btw:w2 need:msg:m6 need:btw:w6"; strings.Join(keys, " ") != want {
 		t.Fatalf("needs %v, want %s", keys, want)
 	}
-	if title := m.View().WindowTitle; title != "murmur · 4 need you" {
+	if title := m.View().WindowTitle; title != "murmur · 3 need you" {
 		t.Fatalf("the title says %q", title)
 	}
 	press(m, "end", "n")
@@ -421,7 +421,7 @@ func TestAsideNeeds(t *testing.T) {
 	if done := cmd().(doneMsg); asked.Op != "btw-approve" || asked.ID != "w2" || done.text != "Shared api-9b's answer with carol" {
 		t.Fatalf("y on a held answer: %+v, %+v", asked, done)
 	}
-	press(m, "esc", "n", "n", "n")
+	press(m, "esc", "n", "n")
 	if m.selected != "need:btw:w6" {
 		t.Fatalf("n went to %s", m.selected)
 	}
@@ -457,7 +457,7 @@ func TestAsidesAreNotMessages(t *testing.T) {
 	m.screen()
 	m.selected = "agent:dave/infra-1"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); len(msgs) != 0 {
+	if msgs := m.threadMsgs(); len(msgs) != 0 {
 		t.Fatalf("the thread counts asides as messages: %v", msgs)
 	}
 	if text, _ := m.screen(); !strings.Contains(ansi.Strip(text), "A alice ↝ D infra-1  by the way") || strings.Contains(ansi.Strip(text), "No messages yet") {
@@ -580,7 +580,7 @@ func TestAgentAsideDelivered(t *testing.T) {
 	m.screen()
 	m.selected = "agent:alice/api-9b"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "bw-a1" }) {
+	if msgs := m.threadMsgs(); slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "bw-a1" }) {
 		t.Fatal("the thread shows the delivered answer as a message")
 	}
 	if got := strings.Join(changes(s, next, demoNow), "\n"); strings.Contains(got, "Message from bob/main-1") {
@@ -611,7 +611,7 @@ func TestAsideAnswerHidesNoMessage(t *testing.T) {
 	m.screen()
 	m.selected = "agent:alice/api-9b"
 	press(m, "enter")
-	if msgs, _ := m.threadMsgs(); !slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "m-yes" }) {
+	if msgs := m.threadMsgs(); !slices.ContainsFunc(msgs, func(x protocol.Msg) bool { return x.ID == "m-yes" }) {
 		t.Fatal("the thread leaves out bob's reviewer's message")
 	}
 	if !slices.ContainsFunc(m.board().needs, func(n need) bool { return n.key == "need:failed:m-yes2" }) {
@@ -752,7 +752,7 @@ func TestPlainAsides(t *testing.T) {
 		"You asked bob/main-1 by the way: Is the retry limit read anywhere?\nYour question by the way to bob/main-1: answered; waits for bob to share it.",
 		"carol's agent billing-2 couldn't answer your question by the way: carol declined the question.",
 		"You asked alice/api-9b by the way: Which test fails?\nYour question by the way to alice/api-9b: being answered by a copy of its conversation.",
-		"dave asked your api-1a by the way, idle long; its copy would read 184k tokens: y 5 lets it run, x 5 declines it.",
+		"dave asked your api-1a by the way, idle long; its copy would read 184k tokens: y 4 lets it run, x 4 declines it.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the changes don't say %q:\n%s", want, got)

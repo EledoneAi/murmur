@@ -31,7 +31,7 @@ Murmur links a team's coding agents: Claude Code, Codex, Grok Build (formerly Cu
 | `internal/harness/opencode` | OpenCode, through a plugin (`plugin.js`, built into the binary) |
 | `internal/gitscan` | Repo, branch and changed files of a checkout, the size of its change and where it stands (base branch, rebase or merge, folder) |
 | `internal/ipc` | The local socket between the daemon and its clients: requests, replies, snapshots, and a client |
-| `internal/daemon` | The laptop process: sessions, hub link, messages, questions by the way, mutes, outbox, history, ipc server |
+| `internal/daemon` | The laptop process: sessions, hub link, messages, questions by the way, outbox, history, ipc server |
 | `internal/update` | Laptop self-update: check, download, verify, swap, health check, rollback |
 | `internal/mcp` | The stdio MCP server agents use (`who`, `send`, `btw`), and the same tools for OpenCode's plugin (`murmur tool`) |
 | `internal/console` | The terminal console on Bubble Tea v2: the board built from a snapshot (`board.go`), its signs (`vocab.go`), the links' gutter, the inspector, thread, sheets, motion, and the plain mode |
@@ -60,7 +60,7 @@ Only `cmd/` builds binaries. The other Go packages are `internal/`, so nothing o
   - the roster, rebuilt from presence events; overlaps are read from it when a laptop checks files or a roster goes out
   - rate-limit windows
 
-Mutes are not on the hub: each laptop keeps its own. Neither are questions by the way: the hub passes each question and its answers on, and keeps none of them in the store. Its logs say who asked which agent, never what was asked or answered.
+Questions by the way are not on the hub: it passes each question and its answers on, and keeps none of them in the store. Its logs say who asked which agent, never what was asked or answered.
 
 A restart loses nothing that matters: laptops reconnect, say hello again and resend what is in their outbox. The hub remembers no question by the way, so a restart doesn't touch them: an answer finds the asker's laptops wherever they are connected then.
 
@@ -86,7 +86,7 @@ Environment variables only cover what is needed to start: where to listen, the s
 
 ## The laptop
 
-The daemon is the only long-lived process. The console, the MCP server, one-shot commands and the coding tools' hooks talk to it over a unix socket. It reads what the tools record and never asks agents to fill anything in. Mutes live in its history on the laptop.
+The daemon is the only long-lived process. The console, the MCP server, one-shot commands and the coding tools' hooks talk to it over a unix socket. It reads what the tools record and never asks agents to fill anything in.
 
 ### Harnesses
 
