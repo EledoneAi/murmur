@@ -141,7 +141,11 @@ export const Murmur = async ({ client, directory }) => {
         description:
           'Send a message to a teammate\'s coding agent (to: "bob/main-1") or to a teammate (to: "bob"), who sees it in their murmur console. ' +
           "The agent reads it between two of its tool calls. Make the first line say what the message is about. Use it when another agent's work affects yours, to answer a [murmur] message, or when a decision needs a specific person. " +
-          "When your part is done, say so on your last message with last rather than in a message of its own: a thank-you interrupts the other agent for nothing.",
+          "When your part is done, say so on your last message with last rather than in a message of its own: a thank-you interrupts the other agent for nothing. " +
+          "Write to an agent as to an engineer reading between two tool calls, not as to a person: dense and exact (identifiers, file:line, commits, commands, numbers), with no greeting, thanks or recap. " +
+          "Mark what each claim rests on: [ran] you executed it, [read] it is in the code, [guess] neither; an unmarked claim counts as a guess. " +
+          "Say what the other agent likely doesn't know or has wrong, then what you want from it. " +
+          "Disagree first and plainly, with the evidence: agreeing is not a goal. A person who opens the console must be able to follow it.",
         args: {
           to: { type: "string", description: "person/agent for an agent, or a person's handle" },
           text: { type: "string", description: "the message; plain text" },
@@ -168,7 +172,7 @@ export const Murmur = async ({ client, directory }) => {
         description:
           'Ask a coding agent a quick question by the way (to: "bob/main-1"), without interrupting it: a copy of its conversation answers, ' +
           "and the agent itself never sees the question. Use it to learn what another agent is doing, has found or knows. The answer comes back " +
-          "within a minute, or later as a [murmur] message when it takes longer (a teammate may approve answers first). Use murmur_send " +
+          "within a minute, or later as a [murmur] message when it takes longer. Use murmur_send " +
           "instead when the other agent must act on something or answer itself.",
         args: {
           to: { type: "string", description: "person/agent: the agent to ask" },

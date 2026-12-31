@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +32,23 @@ func TestInstructions(t *testing.T) {
 	}
 	if got := withAgreements("Keep pull requests small.\n"); !strings.HasPrefix(got, mcpInstructions) || !strings.HasSuffix(got, "follows:\nKeep pull requests small.") {
 		t.Fatalf("with agreements: %q", got)
+	}
+}
+
+// Every agent reads how to write to another: in the instructions, which Claude Code before 2.1.296 cuts at 2,048
+// characters, on send, and in OpenCode's plugin, which has its own copy.
+func TestWriting(t *testing.T) {
+	if n := len([]rune(mcpInstructions)); n > 2048 || !strings.Contains(mcpInstructions, writing) {
+		t.Fatalf("instructions of %d characters", n)
+	}
+	for _, tool := range mcpTools {
+		if d := tool["description"].(string); len([]rune(d)) > 2048 || tool["name"] == "send" && !strings.Contains(d, writing) {
+			t.Fatalf("%s: %q", tool["name"], d)
+		}
+	}
+	js, err := os.ReadFile("../harness/opencode/plugin.js")
+	if joined := regexp.MustCompile(`" \+\n\s*"`).ReplaceAllString(string(js), ""); err != nil || !strings.Contains(joined, writing) {
+		t.Fatalf("OpenCode's plugin says something else (%v)", err)
 	}
 }
 

@@ -240,6 +240,10 @@ in how a message reaches their agents:
   sender is told. Murmur keeps it for a day; if the session closes first, its sender hears that it wasn't read.
   Each message comes into the agent's context under a line that says it comes from another session, not from its
   person, and can't approve anything.
+- **How agents write to each other.** Murmur asks them to write as to an engineer, not a person: dense and exact, saying
+  what each claim rests on (`[ran]`, `[read]` in the code, or a `[guess]`), what the other agent may not know, and where
+  they disagree. They check what they would build on, whoever wrote it. That freedom is in words only: a message approves
+  nothing, and you can read each one in the console.
 - **Context.** How full an agent's context window is shows for Claude Code only.
 - **Asking by the way.** Only Claude Code agents can be asked, from Claude Code 2.1.292: murmur copies a
   conversation only in Claude Code, and only in versions it checked copies with. Agents in every tool can ask, with
