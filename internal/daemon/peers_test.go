@@ -16,7 +16,8 @@ import (
 )
 
 // A Claude Code session answers a teammate's agent with SendMessage, to the socket that stands for it: the answer
-// leaves as that session's agent, to the teammate's agent, under their exchange's topic, without the envelope.
+// leaves as that session's agent, to the teammate's agent, without the envelope, under the topic of the message it answers
+// even when they talk about something else since.
 func TestAnswersWithSendMessage(t *testing.T) {
 	dir, err := os.MkdirTemp("", "mm") // short: unix socket paths are capped near 104 bytes
 	if err != nil {
@@ -27,13 +28,16 @@ func TestAnswersWithSendMessage(t *testing.T) {
 	d := newDaemon("alice")
 	d.state = "connecting"
 	d.add(&session{harness: "claude", id: "s1", pid: os.Getpid(), name: "api-1", sock: "/tmp/cc-socks/1.sock"})
-	d.history = []protocol.Msg{{ID: "m1", From: "bob/b1", To: "alice/api-1", Text: "who calls Rerun()?", Topic: "Rerun callers"}}
+	d.history = []protocol.Msg{{ID: "m1", From: "bob/b1", To: "alice/api-1", Text: "who calls Rerun()?", Topic: "Rerun callers"},
+		{ID: "m2", From: "bob/b1", To: "alice/api-1", Text: "freeze tonight?", Topic: "Release freeze"}} // another subject, since
 	d.mu.Lock()
-	path := d.peerSockLocked("bob/b1")
-	again := d.peerSockLocked("bob/b1")
+	path := d.peerSockLocked("bob/b1", "Rerun callers")
+	other := d.peerSockLocked("bob/b1", "Release freeze")
+	again := d.peerSockLocked("bob/b1", "Rerun callers")
+	order := slices.Clone(d.peerOrder)
 	d.mu.Unlock()
-	if path == "" || path != again {
-		t.Fatalf("sockets %q and %q", path, again)
+	if path == "" || path != again || path == other || !slices.Equal(order, []string{other, path}) { // the one used last closes last
+		t.Fatalf("sockets %q, %q and %q, in order %q", path, other, again, order)
 	}
 	c, err := net.Dial("unix", path)
 	if err != nil {

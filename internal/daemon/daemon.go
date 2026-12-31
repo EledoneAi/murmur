@@ -1425,7 +1425,7 @@ func (d *Daemon) handOver(m protocol.Msg, agent string) (bool, string) {
 	d.handed[key] = true // taken before the push: a copy arriving meanwhile isn't pushed again
 	push := func() error { return p.Push(to, protocol.Prompt(m)) }
 	if r, ok := p.(harness.Replier); ok && m.From != protocol.System && !strings.HasPrefix(m.ID, protocol.LateBtw) {
-		if replyTo := d.peerSockLocked(m.From); replyTo != "" {
+		if replyTo := d.peerSockLocked(m.From, m.Topic); replyTo != "" {
 			push = func() error { return r.PushFrom(to, m, replyTo) }
 		}
 	}
